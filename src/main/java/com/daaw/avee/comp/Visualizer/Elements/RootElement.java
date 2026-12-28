@@ -119,6 +119,10 @@ public class RootElement extends ElementGroup<Composition, CustomComposition, Cu
         GLES20.glClear(16640);
         setupFrameBuffer(renderState, vFrameBuffer);
         renderChilds(renderState, vFrameBuffer);
+        // Port bug fix: queued BufferRenderer vertices (e.g. a root FOV /
+        // Dummy element as the last visual layer) were captured before
+        // onFrameEnd flushed them, producing black exports.
+        renderState.res.getBufferRenderer().flush(renderState);
         if (this.captureToImageBuffer) {
             int[][] iArr = {this.offscreenImageBuffer};
             renderState.bindFrameBuffer(vFrameBuffer);
@@ -217,6 +221,10 @@ public class RootElement extends ElementGroup<Composition, CustomComposition, Cu
             return;
         }
         Composition composition = (Composition) this.childList.get(i);
+        if (Boolean.getBoolean("avee.debugComps")) {
+            System.err.println("renderComp " + i + " should=" + composition.shouldRender()
+                    + " deps=" + composition.getCompositionDependencies());
+        }
         if (composition.shouldRender()) {
             composition.markRenderedForThisFrame();
             List<Integer> compositionDependencies = composition.getCompositionDependencies();
@@ -226,6 +234,20 @@ public class RootElement extends ElementGroup<Composition, CustomComposition, Cu
             composition.onRenderOffscreenContent(renderState);
             composition.onRender(renderState, frameBuffer);
             composition.onRenderHighlight(renderState);
+            if (Boolean.getBoolean("avee.debugComps") && i > 0
+                    && composition.getCompositionFrameBuffer() != null) {
+                VFrameBuffer fb = composition.getCompositionFrameBuffer();
+                fb.begin();
+                java.nio.ByteBuffer px = java.nio.ByteBuffer.allocateDirect(fb.getWidth() * fb.getHeight() * 4);
+                GLES20.glReadPixels(0, 0, fb.getWidth(), fb.getHeight(), 6408, 5121, px);
+                long sum = 0; int nz = 0;
+                for (int k = 0; k < px.capacity(); k += 16) {
+                    int v = ((px.get(k) & 0xff) + (px.get(k + 1) & 0xff) + (px.get(k + 2) & 0xff)) / 3;
+                    sum += v; if (v > 8) nz++;
+                }
+                System.err.println("compMean texId=" + fb.getTexture().getID() + " " + i + " " + fb.getWidth() + "x" + fb.getHeight()
+                        + " meanR=" + (sum / Math.max(1, px.capacity() / 16)) + " nz=" + nz);
+            }
         }
         renderState.setCompositionResult(i, composition.getCompositionFrameBuffer());
     }

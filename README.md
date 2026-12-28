@@ -1,3 +1,38 @@
+# Avee
+
+Fork dari [AveeCraft](https://github.com/thanhcong2k7/AveeCraft) punya thanhcong2k7, dirombak biar template `.viz` gaya Avee RE/Cubiq sekali import langsung jadi persis aslinya.
+
+Kredit tools dasar: AveeCraft oleh thanhcong2k7, Avee Player oleh DaawSoft, elemen Cubiq/RE oleh TheCubiq.
+
+## Siap pakai
+
+Download jar di [Release](../../releases), taruh menggantikan `AveeCraft-1.0.0.jar` di paket standalone AveeCraft, lalu jalankan seperti biasa. Itu build modifikasi dari AveeCraft, bukan rilis resmi upstream.
+
+MD5 jar rilis pertama: `9fd45f4243276b8864108636f00c9130`
+
+## Cara pakai
+
+1. **Import template sekali jadi** — buka file template `.viz`, template tampil persis aslinya. Jangan tata letak ulang; yang di-upgrade tools-nya, bukan template-nya.
+2. **Edit isian saja** — ganti nama lagu/artis dan sampul/thumbnail sesuai lagu yang mau dibikin. Cover dan nama lagu juga bisa diambil dari file lagu.
+3. **Export ikut rasio asli template** — template 16:9 export 16:9, jangan dipaksa 9:16. Memaksa rasio lain bikin elemen bergeser/berantakan.
+4. **Bikin template sendiri** — susun kartu, spectrum, teks, partikel, dan efek di editor, simpan jadi `.viz` buat dipakai ulang. Tiap lagu tinggal ganti nama/sampul.
+
+## Yang diperbaiki dari AveeCraft asli
+
+Template `.viz` gaya Avee RE/Cubiq sebelumnya tampil hitam. Perbaikannya:
+
+- **Efek Cubiq lengkap, shader aslinya** (bukan passthrough): FOV, Liquify, BulgePinch, Curve, Edge, Godrays, Kaleidoscope, Pixel, Spherify, Twirl, ZoomBlur, Box3D. File baru: `FovElement.java`, `LiquifyEffectElement.java`, `ReEffectElements.java`.
+- **DummyElement custom shader** sekarang mendaftarkan `value3`–`value6` (sebelumnya cuma `value1`–`value2`, uniform kosong bikin lapisan hitam opak), quad digambar persis rect elemen, framebuffer di-bind ulang dan di-flush sebelum capture.
+- **Elemen tak dikenal tidak bikin hitam lagi** — fallback passthrough composition target-nya (`ElementsFactory.java`).
+- **Repair root kosong** — template yang root `TargetImage`-nya kosong dirakit ulang: background + kartu utama, dan pola blur opak yang menutupi kartu dimatikan saat load (`VizArchiveManager.java`). Template aslinya tidak diubah.
+- Partikel `customImage` kosong berperilaku persis Avee asli/RE (beam putih), bukan tumpukan sampul lagu.
+
+Teruji pada 4 template 16:9: sekali import langsung jadi persis aslinya di export 1280×720.
+
+---
+
+# README upstream AveeCraft
+
 # AveeCraft
 <p align="center">
   <img src="https://github.com/thanhcong2k7/AveeCraft/blob/main/src/main/resources/drawable/aveecraft.png?raw=true" width="100" />

@@ -28,6 +28,18 @@ public class ElementsFactory {
         elementTypes.put("MirrorEffect", MirrorEffectElement.class);
         elementTypes.put("AppLogo", LogoMark2.class);
         elementTypes.put("StatText", FpsTextElement.class);
+        elementTypes.put("FOV", FovElement.class);
+        elementTypes.put("LiquifyEffect", LiquifyEffectElement.class);
+        elementTypes.put("BulgePinchEffect", ReEffectElements.BulgePinchEffect.class);
+        elementTypes.put("CurveEffect", ReEffectElements.CurveEffect.class);
+        elementTypes.put("EdgeEffect", ReEffectElements.EdgeEffect.class);
+        elementTypes.put("GodraysEffect", ReEffectElements.GodraysEffect.class);
+        elementTypes.put("Kaleidoscope", ReEffectElements.Kaleidoscope.class);
+        elementTypes.put("PixelEffect", ReEffectElements.PixelEffect.class);
+        elementTypes.put("Spherify", ReEffectElements.Spherify.class);
+        elementTypes.put("TwirlEffect", ReEffectElements.TwirlEffect.class);
+        elementTypes.put("ZoomBlurEffect", ReEffectElements.ZoomBlurEffect.class);
+        elementTypes.put("Box3D", ReEffectElements.Box3D.class);
         elementTypes.put("DummyElement", DummyElement.class);
         elementTypes.put("ColorCorrection", ColorCorrectionElement.class);
     }
@@ -37,8 +49,11 @@ public class ElementsFactory {
 
         Class<? extends Element> elementType = elementTypes.get(typeName);
         if (elementType == null) {
-            tlog.d("Unknown typeName: " + typeName);
-            return element;
+            // Unknown (RE/future) element: passthrough its TargetImage
+            // composition instead of dropping the layer to black.
+            tlog.d("Unknown typeName: " + typeName + " (generic passthrough)");
+            if (element instanceof ReEffectElements.Generic) return element;
+            return new ReEffectElements.Generic();
         }
         if (!elementType.isInstance(element)) {
             try {

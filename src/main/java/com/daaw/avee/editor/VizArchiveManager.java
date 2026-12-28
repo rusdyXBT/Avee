@@ -87,9 +87,237 @@ public class VizArchiveManager {
         if (chosen == null) {
             throw new IOException("No scene.json found inside .viz archive");
         }
-        CustomScene scene = CustomScene.deserialize(chosen);
+        CustomScene scene = CustomScene.deserialize(repairEmptyRootTarget(chosen));
         if (scene == null) throw new IOException("Invalid scene.json in .viz");
         return scene;
+    }
+
+
+    /**
+     * Some mod templates export the root effect with an empty TargetImage,
+     * which renders black (empty = album art). Repair at load time without
+     * touching the template file:
+     *
+     * 1. Build the real composition reference graph (customImage /
+     *    TargetImage / MaskImage "composition:N" values plus BlurEffect
+     *    sourceCompositionIndex). Compositions nothing references are the
+     *    template's unassembled scene parts.
+     * 2. The largest unreferenced composition is the main scene (card).
+     *    If another unreferenced composition's subtree contains a
+     *    DummyElement (custom-shader 3D background), stack it behind the
+     *    main scene in a synthesized assembly composition at the authored
+     *    fullscreen position/scale, and point the root at that assembly.
+     *    Otherwise point the root at the main scene alone (old behaviour).
+     * 3. Disable a BlurEffect that would paint an opaque fullscreen
+     *    background over its siblings: mask "internalres:transparent"
+     *    only zeroes the alpha channel, and with Add blending the RGB of
+     *    the blurred + unblurred opaque source is added at full strength
+     *    regardless of the mask. That pattern is only repaired when the
+     *    blur source directly contains a fullscreen opaque image and
+     *    showUnblurredContent is on; glow blurs over particles / mostly
+     *    transparent sources (the common authored pattern) are untouched.
+     */
+    static String repairEmptyRootTarget(String json) {
+        try {
+            org.json.JSONObject root = new org.json.JSONObject(json);
+            org.json.JSONArray comps = root.optJSONArray("compositions");
+            if (comps == null || comps.length() < 2) return json;
+            org.json.JSONArray rootEls = elementsOf(comps, 0);
+            if (rootEls == null) return json;
+            boolean rootEmpty = false;
+            for (int i = 0; i < rootEls.length(); i++) {
+                org.json.JSONObject el = rootEls.optJSONObject(i);
+                if (el == null) continue;
+                org.json.JSONObject target = el.optJSONObject("TargetImage");
+                if (target != null && target.optString("v", "").isEmpty()) rootEmpty = true;
+            }
+            if (!rootEmpty) return json;
+
+            java.util.Set<Integer> referenced = new java.util.HashSet<>();
+            for (int i = 0; i < comps.length(); i++) referenced.addAll(refsOf(comps, i));
+            java.util.List<Integer> orphans = new java.util.ArrayList<>();
+            for (int i = 1; i < comps.length(); i++) {
+                if (!referenced.contains(i)) orphans.add(i);
+            }
+            if (orphans.isEmpty()) return json;
+            int main = -1, mainSize = -1;
+            for (int i : orphans) {
+                org.json.JSONArray els = elementsOf(comps, i);
+                int size = els == null ? 0 : els.length();
+                if (size > mainSize) { mainSize = size; main = i; }
+            }
+            if (main < 0) return json;
+
+            repairOpaqueBlurCover(comps);
+
+            int background = -1;
+            for (int i : orphans) {
+                if (i == main) continue;
+                if (subtreeHasType(comps, i, "DummyElement")) { background = i; break; }
+            }
+
+            int targetComp = main;
+            if (background >= 0) {
+                org.json.JSONObject shell = new org.json.JSONObject(
+                        comps.optJSONObject(background).toString());
+                org.json.JSONArray els = new org.json.JSONArray();
+                els.put(fullscreenImageElement(comps, main, background));
+                els.put(fullscreenImageElement(comps, main, main));
+                shell.put("elements", els);
+                comps.put(shell);
+                targetComp = comps.length() - 1;
+                tlog.d("repairEmptyRootTarget: assembled background composition:"
+                        + background + " + main composition:" + main
+                        + " -> composition:" + targetComp);
+            }
+
+            boolean changed = false;
+            for (int i = 0; i < rootEls.length(); i++) {
+                org.json.JSONObject el = rootEls.optJSONObject(i);
+                if (el == null) continue;
+                org.json.JSONObject target = el.optJSONObject("TargetImage");
+                if (target != null && target.optString("v", "").isEmpty()) {
+                    target.put("v", "composition:" + targetComp);
+                    changed = true;
+                    tlog.d("repairEmptyRootTarget: root TargetImage -> composition:" + targetComp);
+                }
+            }
+            return changed ? root.toString() : json;
+        } catch (Exception e) {
+            return json;
+        }
+    }
+
+    private static org.json.JSONArray elementsOf(org.json.JSONArray comps, int idx) {
+        org.json.JSONObject comp = comps.optJSONObject(idx);
+        return comp == null ? null : comp.optJSONArray("elements");
+    }
+
+    private static String propString(org.json.JSONObject el, String key) {
+        org.json.JSONObject p = el == null ? null : el.optJSONObject(key);
+        return p == null ? null : p.optString("v", null);
+    }
+
+    private static java.util.Set<Integer> refsOf(org.json.JSONArray comps, int idx) {
+        java.util.Set<Integer> refs = new java.util.HashSet<>();
+        org.json.JSONArray els = elementsOf(comps, idx);
+        if (els == null) return refs;
+        String[] imageKeys = {"customImage", "TargetImage", "MaskImage"};
+        for (int i = 0; i < els.length(); i++) {
+            org.json.JSONObject el = els.optJSONObject(i);
+            if (el == null) continue;
+            for (String key : imageKeys) {
+                String v = propString(el, key);
+                if (v != null && v.startsWith("composition:")) {
+                    try { refs.add(Integer.parseInt(v.substring("composition:".length()))); }
+                    catch (NumberFormatException ignored) {}
+                }
+            }
+            org.json.JSONObject src = el.optJSONObject("sourceCompositionIndex");
+            if (src != null && src.has("v")) refs.add(src.optInt("v", -1));
+        }
+        refs.remove(-1);
+        return refs;
+    }
+
+    private static boolean subtreeHasType(org.json.JSONArray comps, int start, String type) {
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<>();
+        queue.add(start);
+        while (!queue.isEmpty()) {
+            int idx = queue.poll();
+            if (idx < 0 || idx >= comps.length() || !seen.add(idx)) continue;
+            org.json.JSONArray els = elementsOf(comps, idx);
+            if (els != null) {
+                for (int i = 0; i < els.length(); i++) {
+                    org.json.JSONObject el = els.optJSONObject(i);
+                    if (el != null && type.equals(el.optString("v", ""))) return true;
+                }
+            }
+            queue.addAll(refsOf(comps, idx));
+        }
+        return false;
+    }
+
+    private static void repairOpaqueBlurCover(org.json.JSONArray comps) {
+        for (int c = 0; c < comps.length(); c++) {
+            org.json.JSONArray els = elementsOf(comps, c);
+            if (els == null) continue;
+            for (int i = 0; i < els.length(); i++) {
+                org.json.JSONObject el = els.optJSONObject(i);
+                if (el == null || !"BlurEffect".equals(el.optString("v", ""))) continue;
+                if (!"internalres:transparent".equals(propString(el, "MaskImage"))) continue;
+                org.json.JSONObject top = el.optJSONObject("showUnblurredContent");
+                if (top == null || top.optInt("v", 0) != 1) continue;
+                org.json.JSONObject src = el.optJSONObject("sourceCompositionIndex");
+                if (src == null) continue;
+                int srcIdx = src.optInt("v", -1);
+                if (!sourceHasFullscreenOpaqueImage(comps, srcIdx)) continue;
+                org.json.JSONObject visible = el.optJSONObject("visible");
+                if (visible != null && visible.optInt("v", 1) != 0) {
+                    visible.put("v", 0);
+                    tlog.d("repairOpaqueBlurCover: disabled BlurEffect comp" + c
+                            + " element" + i + " (opaque source composition:" + srcIdx
+                            + ", transparent mask, Add blend would cover siblings)");
+                }
+            }
+        }
+    }
+
+    private static boolean sourceHasFullscreenOpaqueImage(org.json.JSONArray comps, int idx) {
+        org.json.JSONArray els = elementsOf(comps, idx);
+        if (els == null) return false;
+        for (int i = 0; i < els.length(); i++) {
+            org.json.JSONObject el = els.optJSONObject(i);
+            if (el == null || !"Image".equals(el.optString("v", ""))) continue;
+            org.json.JSONObject visible = el.optJSONObject("visible");
+            if (visible != null && visible.optInt("v", 1) == 0) continue;
+            String img = propString(el, "customImage");
+            if (img == null || !(img.startsWith("local:") || img.isEmpty())) continue;
+            String scale = propString(el, "scale");
+            if (scale == null) continue;
+            String[] parts = scale.trim().split("\\s+");
+            if (parts.length < 2) continue;
+            try {
+                if (Float.parseFloat(parts[0]) >= 0.99f
+                        && Float.parseFloat(parts[1]) >= 0.99f) return true;
+            } catch (NumberFormatException ignored) {}
+        }
+        return false;
+    }
+
+    private static org.json.JSONObject fullscreenImageElement(
+            org.json.JSONArray comps, int templateComp, int targetComp) throws Exception {
+        org.json.JSONArray els = elementsOf(comps, templateComp);
+        org.json.JSONObject clone = null;
+        if (els != null) {
+            for (int i = 0; i < els.length(); i++) {
+                org.json.JSONObject el = els.optJSONObject(i);
+                if (el != null && "Image".equals(el.optString("v", ""))
+                        && el.optJSONObject("customImage") != null) {
+                    clone = new org.json.JSONObject(el.toString());
+                    break;
+                }
+            }
+        }
+        if (clone == null) throw new IllegalStateException("no Image element to clone");
+        setProp(clone, "customImage", "composition:" + targetComp);
+        setProp(clone, "MaskImage", "");
+        setProp(clone, "position", "0.500000 0.500000");
+        setProp(clone, "scale", "1.000000 1.000000");
+        setProp(clone, "tag", "repair-assembly");
+        org.json.JSONObject keep = clone.optJSONObject("keepAspectRatio");
+        if (keep != null) keep.put("v", 0);
+        org.json.JSONObject blend = clone.optJSONObject("blendMode");
+        if (blend != null) blend.put("v", "Alpha");
+        org.json.JSONObject visible = clone.optJSONObject("visible");
+        if (visible != null) visible.put("v", 1);
+        return clone;
+    }
+
+    private static void setProp(org.json.JSONObject el, String key, String value) {
+        org.json.JSONObject p = el.optJSONObject(key);
+        if (p != null) p.put("v", value);
     }
 
     public static void saveJson(File outFile, CustomScene scene, RendererCore rendererCore) throws IOException {

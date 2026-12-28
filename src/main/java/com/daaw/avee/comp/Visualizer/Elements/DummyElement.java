@@ -37,7 +37,7 @@ public class DummyElement extends Element {
     public static final String[] internalImages = {"composition:0"};
     public static final String typeName = "DummyElement";
     private VShaderProgram loadedShader;
-    private boolean reloadShader;
+    protected boolean reloadShader;
     public String shaderFrag;
     public String shaderVert;
     private Action3<RenderState, VShaderProgram, RenderPassData> shaderOnBindAction;
@@ -62,6 +62,12 @@ public class DummyElement extends Element {
     public void initCustomValues() {
         addValueWithProperties("value1", 0.0f, -1.0f, 1.0f);
         addValueWithProperties("value2", 0.0f, -1.0f, 1.0f);
+        // Cubiq/avee-re templates use up to u_value6 in custom shaders;
+        // unregistered values stayed 0 (e.g. scale u_value4=0 -> black).
+        addValueWithProperties("value3", 0.0f, -1.0f, 1.0f);
+        addValueWithProperties("value4", 0.0f, -1.0f, 1.0f);
+        addValueWithProperties("value5", 0.0f, -1.0f, 1.0f);
+        addValueWithProperties("value6", 0.0f, -1.0f, 1.0f);
     }
 
     public void addValueWithProperties(String propertyName, float defaultValue, float minValue, float maxValue) {
@@ -75,6 +81,16 @@ public class DummyElement extends Element {
 
     public boolean isShaderEditable() {
         return true;
+    }
+
+    /** Subclasses with named uniforms (FOV, Liquify) bind them here. */
+    protected void bindExtraUniforms(RenderState renderState, VShaderProgram program) {
+    }
+
+    /** GL wrap mode for the target texture. Default mirrored repeat,
+     *  matching setupFrameBuffer's setTextureWrapping(1). */
+    protected int textureWrapModeGL(Meter meter) {
+        return 33648; // GL_MIRRORED_REPEAT
     }
 
     public DummyElement() {
@@ -98,6 +114,7 @@ public class DummyElement extends Element {
                     float value = u_values.get(propertyName).getValueAsFloat(meter);
                     vShaderProgram.setUniformf(uniformName, value);
                 }
+                DummyElement.this.bindExtraUniforms(renderState, vShaderProgram);
 
             }
         };
@@ -229,7 +246,75 @@ public class DummyElement extends Element {
             tlog.d("shaderReload");
         }
         VShaderProgram vShaderProgram = this.loadedShader;
-        renderState.drawFullscreenQuad(measureDrawRect.left, measureDrawRect.top, -1, Vec2f.zero(), Vec2f.one(), new RenderPassData(getBlendMode(), texture, this.loadedShader != null ? renderResources.createCustomShaderBinder(this.loadedShader) : null, this.shaderOnBindAction));
+        renderState.bindFrameBuffer(frameBuffer);
+        if (texture.getTexture2D() != null) {
+            texture.getTexture2D().getTexture().bind();
+            int wrap = textureWrapModeGL(renderState.getRes().getMeter());
+            GLES20.glTexParameteri(3553, 10242, wrap);
+            GLES20.glTexParameteri(3553, 10243, wrap);
+        }
+        // Port bug fix: drawFullscreenQuad draws a screen-sized quad at
+        // (left, top), shifting/clipping the composition texture offscreen
+        // for scaled elements (e.g. FOV scale 0.5) -> black output.
+        // Draw exactly the element rect instead.
+        renderState.res.getBufferRenderer().drawRectangleWHBottom(renderState,
+                measureDrawRect.left, measureDrawRect.top, 0.0f,
+                measureDrawRect.width(), measureDrawRect.height(), -1,
+                Vec2f.zero(), Vec2f.one(),
+                new RenderPassData(getBlendMode(), texture, this.loadedShader != null ? renderResources.createCustomShaderBinder(this.loadedShader) : null, this.shaderOnBindAction, 2), true);
+    }
+
+
+    /** Draw TargetImage composition texture over the element rect with the
+     *  default buffer shader (no custom shader / vp matrix). Used by
+     *  FOV/Liquify whose custom-shader path rendered black in this port. */
+    public void renderTargetComposition(RenderState renderState, FrameBuffer frameBuffer) {
+        this.targetImageLoader.onRender(renderState, frameBuffer);
+        IAtlasTexture texture = this.targetImageLoader.getTexture(renderState);
+        if (texture == null) {
+            super.onRender(renderState, frameBuffer);
+            return;
+        }
+        onRenderCheckResources(renderState);
+        RectF rect = measureDrawRect(renderState.getRes().getMeter());
+        createRotationAndVpMat(renderState, this.vpMatTmp, rect.centerX(), rect.centerY(),
+                measureDrawRot(renderState.getRes().getMeter()));
+        setupFrameBuffer(renderState);
+        super.onRender(renderState, frameBuffer);
+        if (Boolean.getBoolean("avee.debugComps")) {
+            System.err.println("renderTarget texId=" + (texture.getTexture2D() != null ? texture.getTexture2D().getTexture().getID() : -1) + " " + getElementTypeName() + " rect=" + rect.left + "," + rect.top
+                    + " " + rect.width() + "x" + rect.height() + " tex=" + texture.getWidth() + "x" + texture.getHeight()
+                    + " blend=" + getBlendMode() + " screen=" + renderState.getScreenWidth() + "x" + renderState.getScreenHeight());
+        }
+        // The dependency compositions rendered into their own FBOs; the
+        // destination framebuffer must be rebound before drawing, and the
+        // queued quad flushed (z=true) before capture reads the texture.
+        renderState.bindFrameBuffer(frameBuffer);
+        if (texture.getTexture2D() != null) {
+            texture.getTexture2D().getTexture().bind();
+            GLES20.glTexParameteri(3553, 10241, 9729);
+            GLES20.glTexParameteri(3553, 10240, 9729);
+            int wrap = textureWrapModeGL(renderState.getRes().getMeter());
+            GLES20.glTexParameteri(3553, 10242, wrap);
+            GLES20.glTexParameteri(3553, 10243, wrap);
+        }
+        renderState.res.getBufferRenderer().drawRectangleWHBottom(renderState,
+                rect.left, rect.top, 0.0f, rect.width(), rect.height(), -1,
+                Vec2f.zero(), Vec2f.one(),
+                new RenderPassData((Boolean.getBoolean("avee.debugWhite") || Boolean.getBoolean("avee.debugOver")) ? 3 : getBlendMode(),
+                        Boolean.getBoolean("avee.debugWhite") ? renderState.res.getAtlasTexWhite() : texture, null, null, 2), true);
+        if (Boolean.getBoolean("avee.debugComps")) {
+            int dw = frameBuffer != null ? frameBuffer.getWidth() : renderState.getScreenWidth();
+            int dh = frameBuffer != null ? frameBuffer.getHeight() : renderState.getScreenHeight();
+            java.nio.ByteBuffer px = java.nio.ByteBuffer.allocateDirect(dw * dh * 4);
+            GLES20.glReadPixels(0, 0, dw, dh, 6408, 5121, px);
+            long sum = 0;
+            for (int k = 0; k < px.capacity(); k += 16) {
+                sum += ((px.get(k) & 0xff) + (px.get(k + 1) & 0xff) + (px.get(k + 2) & 0xff)) / 3;
+            }
+            System.err.println("afterQuad " + getElementTypeName() + " destMean=" + (sum / Math.max(1, px.capacity() / 16))
+                    + " fb=" + dw + "x" + dh + " nullFb=" + (frameBuffer == null));
+        }
     }
 
     private void setupFrameBuffer(RenderState renderState) {
