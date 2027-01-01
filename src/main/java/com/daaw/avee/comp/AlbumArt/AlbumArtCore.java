@@ -227,8 +227,15 @@ public class AlbumArtCore implements IAlbumArtCore {
             BufferedImage canvas = new BufferedImage(canvasW, canvasH, BufferedImage.TYPE_INT_ARGB);
             BufferedImage prevCanvas = null;
             Graphics2D cg = canvas.createGraphics();
-            int stride = Math.max(1, (int) Math.ceil(count / 240.0));
-            final List<Bitmap> frames = new ArrayList<>(Math.min(count, 240));
+            // Keep every GIF frame when memory allows: dropping frames (old
+            // fixed 240 cap) halves the animation update rate and doubles
+            // each step, which reads as patah-patah even though the template
+            // author tuned animationSpeed for the full frame count. Cap by
+            // total pixels instead so huge GIFs still stride.
+            long framePixels = Math.max(1L, (long) canvasW * (long) canvasH);
+            int maxFrames = (int) Math.max(240L, Math.min(1440L, 150_000_000L / framePixels));
+            int stride = Math.max(1, (int) Math.ceil(count / (double) maxFrames));
+            final List<Bitmap> frames = new ArrayList<>(Math.min(count, maxFrames));
 
             for (int i = 0; i < count; i++) {
                 BufferedImage raw = (i == 0) ? firstImg : reader.read(i);

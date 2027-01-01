@@ -1273,7 +1273,7 @@ public class AveeEditorApp extends Application implements SceneHost {
             @Override
             public void onImportTemplate() {
                 File f = openDialog("Import Avee Template (.viz / .json)",
-                        new String[]{"*.viz", "*.json", "*.txt"}, "Avee Templates (*.viz, *.json)");
+                        new String[]{"*.viz", "*.vip", "*.json", "*.txt"}, "Avee Templates (*.viz, *.vip, *.json)");
                 if (f != null) importIntoLibraryAndSelect(f);
             }
 
@@ -1344,7 +1344,7 @@ public class AveeEditorApp extends Application implements SceneHost {
                     templatePicker.open();
                 }
                 if (ImGui.menuItem("Import .viz / .json into Library...")) {
-                    File f = openDialog("Import Avee Template", new String[]{"*.viz", "*.json", "*.txt"}, "Avee Templates (*.viz, *.json)");
+                    File f = openDialog("Import Avee Template", new String[]{"*.viz", "*.vip", "*.json", "*.txt"}, "Avee Templates (*.viz, *.vip, *.json)");
                     if (f != null) importIntoLibraryAndSelect(f);
                 }
                 if (ImGui.beginMenu("Built-in Presets")) {

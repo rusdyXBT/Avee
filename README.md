@@ -8,11 +8,11 @@ Kredit tools dasar: AveeCraft oleh thanhcong2k7, Avee Player oleh DaawSoft, elem
 
 Download jar di [Release](../../releases), taruh menggantikan `AveeCraft-1.0.0.jar` di paket standalone AveeCraft, lalu jalankan seperti biasa. Itu build modifikasi dari AveeCraft, bukan rilis resmi upstream.
 
-MD5 jar rilis pertama: `9fd45f4243276b8864108636f00c9130`
+MD5 jar rilis v1.1.0: `ec0e6bf32552763a657a57c7ca5cc6e1`
 
 ## Cara pakai
 
-1. **Import template sekali jadi** — buka file template `.viz`, template tampil persis aslinya. Jangan tata letak ulang; yang di-upgrade tools-nya, bukan template-nya.
+1. **Import template sekali jadi** — buka file template `.viz` / `.vip` / `.json`, template tampil persis aslinya. Jangan tata letak ulang; yang di-upgrade tools-nya, bukan template-nya.
 2. **Edit isian saja** — ganti nama lagu/artis dan sampul/thumbnail sesuai lagu yang mau dibikin. Cover dan nama lagu juga bisa diambil dari file lagu.
 3. **Export ikut rasio asli template** — template 16:9 export 16:9, jangan dipaksa 9:16. Memaksa rasio lain bikin elemen bergeser/berantakan.
 4. **Bikin template sendiri** — susun kartu, spectrum, teks, partikel, dan efek di editor, simpan jadi `.viz` buat dipakai ulang. Tiap lagu tinggal ganti nama/sampul.
@@ -26,8 +26,11 @@ Template `.viz` gaya Avee RE/Cubiq sebelumnya tampil hitam. Perbaikannya:
 - **Elemen tak dikenal tidak bikin hitam lagi** — fallback passthrough composition target-nya (`ElementsFactory.java`).
 - **Repair root kosong** — template yang root `TargetImage`-nya kosong dirakit ulang: background + kartu utama, dan pola blur opak yang menutupi kartu dimatikan saat load (`VizArchiveManager.java`). Template aslinya tidak diubah.
 - Partikel `customImage` kosong berperilaku persis Avee asli/RE (beam putih), bukan tumpukan sampul lagu.
+- **Import `.vip` / `.json` dikenali dari isi file, bukan ekstensi** — template mod bernama `*.viz.vip` atau arsip `.viz` yang ekstensinya rusak saat upload (mis. jadi `.json`) tetap kebuka, tidak crash `MalformedInputException`. Dialog import juga menerima `*.vip` (`VizArchiveManager.java`, `AveeEditorApp.java`).
+- **Frame GIF animasi tidak dibuang lagi** — cap lama 240 frame bikin animasi patah-patah (update rate separuh); sekarang cap dihitung dari total piksel (maks 1440 frame), frame utuh selama memori cukup (`AlbumArtCore.java`).
+- **Workspace temp template dibersihkan** — aset hasil ekstrak template besar tidak lagi numpuk di folder temp tiap import/export sampai disk penuh (`VizArchiveManager.java`).
 
-Teruji pada 4 template 16:9: sekali import langsung jadi persis aslinya di export 1280×720.
+Teruji pada 6 template: 5 template 16:9 sekali import langsung jadi persis aslinya di export 1280×720, dan 1 template `.vip` 9:16 di export 720×1280.
 
 ---
 

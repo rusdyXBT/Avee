@@ -28,8 +28,48 @@ import java.util.zip.ZipOutputStream;
 public class VizArchiveManager {
     private static final Pattern LOCAL_PATTERN = Pattern.compile("\"local:([^\"\\\\]+)\"");
 
+    // Temp workspace of the previously loaded template. Extracted assets of
+    // a big template (tens of MB of GIF/images) otherwise leak into the
+    // system temp dir on every import/export until the disk fills and
+    // loading fails with "No space left on device".
+    private static File lastTempWorkspace;
+
+    private static File newTempWorkspace(String prefix) throws IOException {
+        File ws = Files.createTempDirectory(prefix).toFile();
+        ws.deleteOnExit();
+        File previous = lastTempWorkspace;
+        lastTempWorkspace = ws;
+        if (previous != null && !previous.equals(ws)) {
+            deleteRecursively(previous);
+        }
+        return ws;
+    }
+
+    private static void deleteRecursively(File file) {
+        if (file == null || !file.exists()) return;
+        File[] children = file.listFiles();
+        if (children != null) {
+            for (File child : children) deleteRecursively(child);
+        }
+        file.delete();
+    }
+
+    /** True when the file starts with a ZIP local-file/empty-archive signature. */
+    private static boolean isZipArchive(File file) {
+        try (FileInputStream fis = new FileInputStream(file)) {
+            byte[] magic = fis.readNBytes(4);
+            return magic.length == 4
+                    && magic[0] == 'P' && magic[1] == 'K'
+                    && ((magic[2] == 3 && magic[3] == 4)
+                        || (magic[2] == 5 && magic[3] == 6)
+                        || (magic[2] == 7 && magic[3] == 8));
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
     public static CustomScene loadPreset(int index) throws IOException {
-        File ws = Files.createTempDirectory("avee_ws_preset_").toFile();
+        File ws = newTempWorkspace("avee_ws_preset_");
         AppPreferences.setActiveWorkspaceFolder(ws);
         String resPath = "/raw/visualizer_" + index + ".json";
         try (InputStream is = VizArchiveManager.class.getResourceAsStream(resPath)) {
@@ -42,7 +82,7 @@ public class VizArchiveManager {
     }
 
     public static CustomScene loadFile(File file) throws IOException {
-        File ws = Files.createTempDirectory("avee_ws_").toFile();
+        File ws = newTempWorkspace("avee_ws_");
         AppPreferences.setActiveWorkspaceFolder(ws);
         return loadFileIntoWorkspace(file, ws);
     }
@@ -56,7 +96,11 @@ public class VizArchiveManager {
         }
 
         String lower = file.getName().toLowerCase();
-        if (lower.endsWith(".json") || lower.endsWith(".txt")) {
+        // Decide by content, not extension: mod templates in the wild carry
+        // names like "Rbg_Music.viz.vip" and uploads routinely mangle the
+        // extension (a .viz archive arriving as ".json" used to crash the
+        // plain-JSON path with MalformedInputException).
+        if (!isZipArchive(file) && (lower.endsWith(".json") || lower.endsWith(".txt"))) {
             String json = Files.readString(file.toPath(), StandardCharsets.UTF_8);
             CustomScene scene = CustomScene.deserialize(json);
             if (scene == null) throw new IOException("Invalid JSON template");
@@ -483,6 +527,9 @@ public class VizArchiveManager {
     }
 
     private static void writeOut(File dst, InputStream is, byte[] buf) throws IOException {
+        if (lastTempWorkspace != null && lastTempWorkspace.equals(dst.getParentFile())) {
+            dst.deleteOnExit();
+        }
         try (FileOutputStream fos = new FileOutputStream(dst)) {
             int n;
             while ((n = is.read(buf)) > 0) {
