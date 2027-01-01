@@ -8,14 +8,14 @@ Kredit tools dasar: AveeCraft oleh thanhcong2k7, Avee Player oleh DaawSoft, elem
 
 Download jar di [Release](../../releases), taruh menggantikan `AveeCraft-1.0.0.jar` di paket standalone AveeCraft, lalu jalankan seperti biasa. Itu build modifikasi dari AveeCraft, bukan rilis resmi upstream.
 
-MD5 jar rilis v1.3.0: `aae8c97dcfd51e1bceb46c430ac2a93c`
+MD5 jar rilis v1.4.0: `d11da099e606540637ca5330e0c3ebe2`
 
 ## Cara pakai
 
 1. **Import template sekali jadi** — buka file template `.viz` / `.vip` / `.json`, template tampil persis aslinya. Jangan tata letak ulang; yang di-upgrade tools-nya, bukan template-nya.
 2. **Edit isian saja** — ganti nama lagu/artis dan sampul/thumbnail sesuai lagu yang mau dibikin. Cover dan nama lagu juga bisa diambil dari file lagu.
 3. **Export ikut rasio asli template** — template 16:9 export 16:9, jangan dipaksa 9:16. Memaksa rasio lain bikin elemen bergeser/berantakan.
-4. **Bikin template sendiri** — menu **File → New Template...** (atau tombol **New Template...** di Templates Gallery): kasih nama, pilih rasio kanvas (720x1280 9:16, 1280x720 16:9, 1080x1080 1:1, 1080x1350 4:5), pilih gaya starter (Kartu + Partikel + Teks / Waveform + Judul-Artis / Kartu + Spectrum Melingkar / Kartu 3D Kalem Melayang). Template baru masuk library dan langsung dibuka: susun/edit kartu, spectrum, teks, partikel, dan efek di Scene Hierarchy + Property Inspector (`+ Element` / `+ Comp`), preview mengikuti rasio kanvas pilihanmu, lalu **Export Active Template (.viz)** buat dipakai ulang/di-import lagi. Tiap lagu tinggal ganti nama/sampul. Dari terminal juga bisa: `AveeCraft --create-template template-ku.viz "Kartu TikTok" 720x1280 kartu` (gaya: `kartu|waveform|kartu-spectrum|kartu-3d`).
+4. **Bikin template sendiri** — menu **File → New Template...** (atau tombol **New Template...** di Templates Gallery): kasih nama, pilih rasio kanvas (720x1280 9:16, 1280x720 16:9, 1080x1080 1:1, 1080x1350 4:5), pilih gaya starter (Kartu + Partikel + Teks / Waveform + Judul-Artis / Kartu + Spectrum Melingkar / Kartu 3D Beat (gerak ikut lagu)). Template baru masuk library dan langsung dibuka: susun/edit kartu, spectrum, teks, partikel, dan efek di Scene Hierarchy + Property Inspector (`+ Element` / `+ Comp`), preview mengikuti rasio kanvas pilihanmu, lalu **Export Active Template (.viz)** buat dipakai ulang/di-import lagi. Tiap lagu tinggal ganti nama/sampul. Dari terminal juga bisa: `AveeCraft --create-template template-ku.viz "Kartu TikTok" 720x1280 kartu` (gaya: `kartu|waveform|kartu-spectrum|kartu-3d`).
 
 ## Yang diperbaiki dari AveeCraft asli
 
@@ -32,7 +32,7 @@ Template `.viz` gaya Avee RE/Cubiq sebelumnya tampil hitam. Perbaikannya:
 
 - **Bikin template baru dari dalam tools** — File → New Template / tombol New Template di gallery / CLI `--create-template`: nama + rasio kanvas + gaya starter, masuk library, preview ikut rasio pilihan, export `.viz` bisa di-import lagi (judul + rasio kanvas tersimpan di `scene.json`, tidak hilang saat autosave/save). File baru: `TemplateCreator.java`. Template lama tidak disentuh.
 
-Teruji pada 6 template: 5 template 16:9 sekali import langsung jadi persis aslinya di export 1280×720, dan 1 template `.vip` 9:16 di export 720×1280. Fitur bikin template teruji: 3 gaya starter dibuat, disimpan ke library, dibuka lagi, di-export `.viz`, di-import ulang, dan di-export video pada rasio kanvasnya. Gaya ke-4 `kartu-3d` (v1.3.0): kartu slab miring berlapis bayangan + sisi tebal + glow lantai, melayang lambat kontinu tanpa jedag-jedug/beat, background + partikel diam, spectrum + judul/artis jalan; teruji dibuat via CLI dan di-export video 720x1280 12 detik.
+Teruji pada 6 template: 5 template 16:9 sekali import langsung jadi persis aslinya di export 1280×720, dan 1 template `.vip` 9:16 di export 720×1280. Fitur bikin template teruji: 3 gaya starter dibuat, disimpan ke library, dibuka lagi, di-export `.viz`, di-import ulang, dan di-export video pada rasio kanvasnya. Gaya ke-4 `kartu-3d` (v1.4.0, menggantikan versi kalem v1.3.0): kartu **beneran 3D** — elemen baru `Card3D` (`Card3DElement.java`) menggambar rounded-box slab berketebalan/sisi dengan perspektif kamera, muka depan bertekstur composition (sampul + judul/artis + waktu + spectrum), sisi berwarna + rim light + bayangan lantai. Geraknya mengikuti beat lagu seperti template visualizer umumnya: rotasi Y goyang tiap beat, shake rotasi X/Z organik beat, bounce posisi, pulse zoom, rim menyala ikut beat (measure `Beat`/`BeatCamShakeRotLess` di property elemen, bisa diedit di Property Inspector). Beda dari efek `Box3D` Cubiq lama yang UV kubusnya terbalik dan digelapkan sehingga kartu tampil tipis gelap teks terbalik. Teruji dibuat via CLI, di-export video 720x1280, frame dilihat: sisi tebal + perspektif kelihatan, lebar kartu berubah 146–178px antar-frame mengikuti beat.
 
 ---
 

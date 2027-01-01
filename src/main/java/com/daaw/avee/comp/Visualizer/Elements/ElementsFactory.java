@@ -40,6 +40,7 @@ public class ElementsFactory {
         elementTypes.put("TwirlEffect", ReEffectElements.TwirlEffect.class);
         elementTypes.put("ZoomBlurEffect", ReEffectElements.ZoomBlurEffect.class);
         elementTypes.put("Box3D", ReEffectElements.Box3D.class);
+        elementTypes.put("Card3D", Card3DElement.class);
         elementTypes.put("DummyElement", DummyElement.class);
         elementTypes.put("ColorCorrection", ColorCorrectionElement.class);
     }

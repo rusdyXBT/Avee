@@ -5,6 +5,8 @@ import com.daaw.avee.comp.Visualizer.CustomPropertiesList;
 import com.daaw.avee.Common.Vec2f;
 import com.daaw.avee.comp.Visualizer.CustomScene;
 import com.daaw.avee.comp.Visualizer.Elements.Base.MVariableFloat;
+import com.daaw.avee.comp.Visualizer.Elements.Base.MeasuredVar;
+import com.daaw.avee.comp.Common.MeasureDefs;
 import java.util.ArrayList;
 import java.util.List;
 import java.io.File;
@@ -45,7 +47,7 @@ public final class TemplateCreator {
             "Kartu + Partikel + Teks",
             "Waveform + Judul/Artis",
             "Kartu + Spectrum Melingkar",
-            "Kartu 3D Kalem Melayang",
+            "Kartu 3D Beat (gerak ikut lagu)",
     };
     private static final int[] STYLE_BASE_PRESET = {2, 8, 5, 2};
 
@@ -129,138 +131,215 @@ public final class TemplateCreator {
         return scene;
     }
 
-    // --- Gaya kartu-3d: kartu slab miring berlapis (bayangan + sisi tebal +
-    // glow lantai) melayang lambat kontinu (ConstantShake kecil, bukan
-    // beat/jedag-jedug), background + partikel diam, spectrum + judul/artis
-    // tetap jalan. Dirakit dari elemen preset kartu yang sama.
-    private static void setMeasure(CustomPropertiesList el, String key,
-                                   String what, float a, float b) {
-        CustomPropertiesList child = el.getChild(key);
-        child.putEmptyChild("measureWhat", what, "misc", new String[]{what});
-        child.putPropertyFloatAsRange("A", a, "misc", 0.0f, 2.0f);
-        child.putPropertyFloatAsRange("B", b, "misc", 0.0f, 2.0f);
+    // --- Gaya kartu-3d: kartu BENERAN 3D (elemen Card3D: rounded-box slab
+    // berketebalan/sisi + perspektif kamera) yang gerak-gerak mengikuti
+    // beat lagu seperti template visualizer umumnya: rotY goyang tiap beat,
+    // rotX/rotZ shake organik beat, bounce posY, pulse zoom. Muka kartu =
+    // composition 1 (panel + sampul album + judul/artis + spectrum bars).
+    private static MVariableFloat mvar(Object... parts) {
+        MVariableFloat result = null;
+        for (int i = 0; i + 2 < parts.length; i += 3) {
+            MeasuredVar mv = new MeasuredVar((String) parts[i],
+                    ((Number) parts[i + 1]).floatValue(),
+                    ((Number) parts[i + 2]).floatValue());
+            result = result == null ? new MVariableFloat(mv)
+                    : new MVariableFloat(result, mv);
+        }
+        return result;
     }
 
-    private static CustomPropertiesList cardClone(CustomComposition comp,
-            CustomPropertiesList src, String name, float px, float py,
-            float sx, float sy, float[] color, float rot, float opacity,
-            boolean blur, String customImage, boolean desaturate, boolean floaty) {
-        CustomPropertiesList e = comp.createDataEntryClonedFrom(src);
-        e.setCustomizationName(name);
-        e.putPropertyVec2fValue("position", new Vec2f(px, py));
-        e.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
-        e.putPropertyVec2fValue("scale", new Vec2f(sx, sy));
-        e.putPropertyBoolValue("scaleIsUniform", sx == sy);
-        e.putPropertyFloatValue("rotation", rot);
-        e.putPropertyArray4fValue("Color", color);
-        e.putPropertyArray4fValue("ColorTo", color);
-        e.putPropertyFloatValue("opacityStrength", opacity);
-        e.putPropertyBoolValue("keepAspectRatio", false);
-        e.putPropertyBoolValue("blurEnabled", blur);
-        e.putPropertyIntValue("blurRadius", 14);
-        if (customImage != null) e.putPropertyStringValue("customImage", customImage);
-        if (desaturate) {
-            e.putPropertyMVariableFloatValue("saturation",
-                    MVariableFloat.CreateConstantFloat(0.0f));
-        }
-        if (floaty) {
-            // Melayang kecil kontinu: posisi +-1% layar, rotasi halus,
-            // kecepatan rendah; tidak mengikuti beat sama sekali.
-            setMeasure(e, "MeasurePos", "ConstantShake", 0.35f, 0.25f);
-            setMeasure(e, "measureRot", "ConstantShakeRotLess", 0.05f, 0.20f);
-        }
-        return e;
+    private static void putMvar(CustomPropertiesList el, String key,
+                                float min, float max, Object... parts) {
+        el.putPropertyMVariableFloat(key, mvar(parts), "0_general", min, max);
     }
 
     private static void applyKartu3d(CustomScene scene) {
         if (scene.getEntryCount() < 2) return;
         CustomComposition comp0 = scene.getEntry(0);
         CustomComposition comp1 = scene.getEntry(1);
-        if (comp0 == null || comp0.getEntryCount() < 7) return;
+        if (comp0 == null || comp1 == null || comp0.getEntryCount() < 7
+                || comp1.getEntryCount() < 3) return;
         CustomPropertiesList audio = comp0.getData(0);
         CustomPropertiesList bgSrc = comp0.getData(1);
-        CustomPropertiesList cardSrc = comp0.getData(2);
-        CustomPropertiesList blur = comp0.getData(3);
+        CustomPropertiesList coverSrc = comp0.getData(2);
+        CustomPropertiesList blurSrc = comp0.getData(3);
         CustomPropertiesList particles = comp0.getData(5);
         CustomPropertiesList logo = comp0.getData(6);
+        CustomPropertiesList artistSrc = comp1.getData(0);
+        CustomPropertiesList titleSrc = comp1.getData(1);
+        CustomPropertiesList bars = comp1.getData(2);
+
+        // --- Composition 0: background album blur gelap + partikel + Card3D.
+        CustomPropertiesList bgSolid = comp0.createDataEntryClonedFrom(bgSrc);
+        bgSolid.setCustomizationName("Background Warna");
+        bgSolid.putPropertyStringValue("customImage", "internalres:white");
+        bgSolid.putPropertyVec2fValue("position", new Vec2f(0.5f, 0.5f));
+        bgSolid.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
+        bgSolid.putPropertyVec2fValue("scale", new Vec2f(1.0f, 1.0f));
+        bgSolid.putPropertyBoolValue("scaleIsUniform", false);
+        bgSolid.putPropertyBoolValue("keepAspectRatio", false);
+        bgSolid.putPropertyBoolValue("blurEnabled", false);
+        float[] bgSolidColor = {0.60f, 0.72f, 0.30f, 1.0f};
+        bgSolid.putPropertyArray4fValue("Color", bgSolidColor);
+        float[] bgSolidColorTo = {0.60f, 0.72f, 0.30f, 1.0f};
+        bgSolid.putPropertyArray4fValue("ColorTo", bgSolidColorTo);
+        bgSolid.putPropertyFloatValue("opacityStrength", 1.0f);
 
         CustomPropertiesList bg = comp0.createDataEntryClonedFrom(bgSrc);
-        bg.setCustomizationName("Background Diam");
-        bg.putPropertyStringValue("customImage", "internalres:white");
-        float[] bgColor = {0.58f, 0.65f, 0.16f, 1.0f};
+        bg.setCustomizationName("Background Album Blur");
+        bg.putPropertyVec2fValue("position", new Vec2f(0.5f, 0.5f));
+        bg.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
+        bg.putPropertyVec2fValue("scale", new Vec2f(1.15f, 1.15f));
+        bg.putPropertyBoolValue("scaleIsUniform", false);
+        bg.putPropertyBoolValue("keepAspectRatioAndCropToFit", true);
+        bg.putPropertyBoolValue("blurEnabled", true);
+        bg.putPropertyIntValue("blurRadius", 22);
+        float[] bgColor = {0.0f, 0.0f, 1.0f, 0.55f};
         bg.putPropertyArray4fValue("Color", bgColor);
         bg.putPropertyArray4fValue("ColorTo", bgColor);
-        bg.putPropertyVec2fValue("scale", new Vec2f(1.0f, 1.0f));
-        bg.putPropertyBoolValue("scaleIsUniform", false);
-        bg.putPropertyBoolValue("keepAspectRatio", false);
+        bg.putPropertyFloatValue("opacityStrength", 0.50f);
 
-        CustomPropertiesList bgAlbum = comp0.createDataEntryClonedFrom(bgSrc);
-        bgAlbum.setCustomizationName("Background Album Blur Diam");
-        bgAlbum.putPropertyVec2fValue("scale", new Vec2f(1.0f, 1.0f));
-        bgAlbum.putPropertyBoolValue("scaleIsUniform", false);
-        bgAlbum.putPropertyBoolValue("keepAspectRatioAndCropToFit", true);
-        bgAlbum.putPropertyFloatValue("opacityStrength", 0.22f);
-        bgAlbum.putPropertyBoolValue("blurEnabled", true);
-        bgAlbum.putPropertyIntValue("blurRadius", 20);
-        float[] bgAlbumColor = {0.58f, 0.5f, 0.45f, 0.6f};
-        bgAlbum.putPropertyArray4fValue("Color", bgAlbumColor);
-        bgAlbum.putPropertyArray4fValue("ColorTo", bgAlbumColor);
+        // Partikel naik pelan, kecepatan overall ikut beat.
+        particles.putPropertyIntValue("CountLimit", 260);
+        particles.putPropertyFloatValue("Speed", 26.0f);
+        particles.putPropertyFloatValue("speedRandom", 18.0f);
+        particles.putPropertyVec2fValue("gravity", new Vec2f(0.0f, 34.0f));
+        particles.putPropertyFloatValue("particleScale", 1.5f);
 
-        CustomPropertiesList glow = cardClone(comp0, cardSrc, "Glow Lantai",
-                0.5f, 0.61f, 0.95f, 0.22f,
-                new float[]{0.52f, 0.9f, 0.55f, 0.45f}, 0.0f, 0.5f, true,
-                "internalres:particle_circle_blur4", false, false);
-        CustomPropertiesList shadow = cardClone(comp0, cardSrc, "Bayangan Kartu",
-                0.522f, 0.465f, 0.92f, 0.28f,
-                new float[]{0.58f, 0.6f, 0.04f, 0.7f}, -3.0f, 1.0f, true,
-                null, true, true);
-        CustomPropertiesList edge = cardClone(comp0, cardSrc, "Sisi Kartu 3D",
-                0.513f, 0.447f, 0.92f, 0.28f,
-                new float[]{0.58f, 0.55f, 0.14f, 1.0f}, -3.0f, 1.0f, false,
-                null, true, true);
-        CustomPropertiesList card = cardClone(comp0, cardSrc, "Kartu 3D Kalem",
-                0.5f, 0.435f, 0.92f, 0.28f,
-                new float[]{0.0f, 0.0f, 1.0f, 1.0f}, -3.0f, 1.0f, false,
-                null, false, true);
+        // Elemen Card3D fullscreen; kartunya sendiri digambar shader.
+        CustomPropertiesList card = comp0.createDataEntryClonedFrom(blurSrc);
+        card.putChildTypeValue("Card3D");
+        card.setCustomizationName("Kartu 3D Beat");
+        card.putPropertyStringValue("TargetImage", "composition:1");
+        card.putPropertyStringValue("blendMode", "Alpha");
+        card.putPropertyBoolValue("visible", true);
+        card.putPropertyVec2fValue("position", new Vec2f(0.5f, 0.5f));
+        card.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
+        card.putPropertyVec2fValue("scale", new Vec2f(1.0f, 1.0f));
+        card.putPropertyBoolValue("scaleIsUniform", false);
+        card.putPropertyFloatValue("rotation", 0.0f);
+        // Ukuran kartu: lebar 74% layar, tinggi 74% layar (aspek muka sama
+        // dengan kanvas 9:16 jadi tekstur tidak melar), tebal jelas.
+        putMvar(card, "cardW", 0.05f, 1.0f, MeasureDefs.Constant, 0.415f, 0.415f);
+        putMvar(card, "cardH", 0.05f, 1.0f, MeasureDefs.Constant, 0.735f, 0.735f);
+        putMvar(card, "cardT", 0.005f, 0.4f, MeasureDefs.Constant, 0.062f, 0.062f);
+        putMvar(card, "corner", 0.0f, 0.2f, MeasureDefs.Constant, 0.055f, 0.055f);
+        // Gerak beat: goyang Y tiap beat + shake organik, bounce, pulse.
+        putMvar(card, "rotY", -1.6f, 1.6f,
+                MeasureDefs.Constant, -0.48f, -0.48f,
+                MeasureDefs.beat, 1.10f, 1.10f,
+                MeasureDefs.beatCamShakeRotLess, 0.85f, 0.65f);
+        putMvar(card, "rotX", -1.2f, 1.2f,
+                MeasureDefs.Constant, 0.13f, 0.13f,
+                MeasureDefs.beat, -0.38f, -0.38f,
+                MeasureDefs.beatCamShakeRotLess, 0.55f, 0.85f);
+        putMvar(card, "rotZ", -1.2f, 1.2f,
+                MeasureDefs.Constant, -0.035f, -0.035f,
+                MeasureDefs.beatCamShakeRotLess, 0.65f, 0.5f);
+        putMvar(card, "posX", -1.0f, 1.0f,
+                MeasureDefs.Constant, 0.0f, 0.0f,
+                MeasureDefs.beatCamShakeLess, 0.55f, 0.7f);
+        putMvar(card, "posY", -1.0f, 1.0f,
+                MeasureDefs.Constant, 0.0f, 0.0f,
+                MeasureDefs.beat, 0.30f, 0.30f);
+        putMvar(card, "zoom", 0.3f, 2.5f,
+                MeasureDefs.Constant, 1.55f, 1.55f,
+                MeasureDefs.beat, 0.55f, 0.55f);
+        putMvar(card, "sideR", 0.0f, 1.0f, MeasureDefs.Constant, 0.04f, 0.04f);
+        putMvar(card, "sideG", 0.0f, 1.0f, MeasureDefs.Constant, 0.38f, 0.38f);
+        putMvar(card, "sideB", 0.0f, 1.0f, MeasureDefs.Constant, 0.62f, 0.62f);
+        putMvar(card, "rim", 0.0f, 2.0f,
+                MeasureDefs.Constant, 0.30f, 0.30f,
+                MeasureDefs.beat, 0.65f, 0.65f);
 
-        blur.putPropertyBoolValue("showUnblurredContentUnder", true);
-        blur.putPropertyFloatValue("blurRadius", 1.2f);
-        blur.putPropertyIntValue("color", -16711681);
-
-        // Partikel diam seperti bintang: kecepatan + gravitasi nol.
-        particles.putPropertyFloatValue("Speed", 0.0f);
-        particles.putPropertyFloatValue("speedRandom", 0.0f);
-        particles.putPropertyVec2fValue("gravity", new Vec2f(0.0f, 0.0f));
-        particles.putPropertyFloatValue("lifetime", 10.0f);
-        particles.putPropertyFloatValue("spawnTime", 0.05f);
-        particles.putPropertyIntValue("CountLimit", 120);
-        particles.putEmptyChild("SpawnArea", "Rectangle", "0_general",
-                new String[]{"HorizontalLine", "Rectangle"});
-        particles.putPropertyFloatValue("particleScale", 1.2f);
-        particles.putPropertyVec2fValue("position", new Vec2f(0.5f, 0.3f));
-
-        List<CustomPropertiesList> order = new ArrayList<>();
-        order.add(audio); order.add(bg); order.add(bgAlbum); order.add(glow);
-        order.add(shadow); order.add(edge); order.add(card); order.add(blur);
-        order.add(particles); order.add(logo);
-        for (int i = 0; i < order.size(); i++) comp0.setEntry(i, order.get(i));
-        while (comp0.getEntryCount() > order.size()) {
+        List<CustomPropertiesList> order0 = new ArrayList<>();
+        order0.add(audio); order0.add(bgSolid); order0.add(bg); order0.add(particles);
+        order0.add(card); order0.add(logo);
+        for (int i = 0; i < order0.size(); i++) comp0.setEntry(i, order0.get(i));
+        while (comp0.getEntryCount() > order0.size()) {
             comp0.removeEntry(comp0.getEntryCount() - 1);
         }
 
-        if (comp1 != null) {
-            for (int i = 0; i < comp1.getEntryCount(); i++) {
-                CustomPropertiesList el = comp1.getData(i);
-                if (el == null) continue;
-                if ("Bars".equals(el.getTypeName(""))) {
-                    el.putPropertyVec2fValue("position", new Vec2f(0.5f, 0.69f));
-                    el.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
-                    el.putPropertyVec2fValue("scale", new Vec2f(0.92f, 0.7f));
-                    el.putPropertyFloatValue("heightScale", 1.8f);
-                } else if ("Text".equals(el.getTypeName(""))) {
-                    el.putPropertyIntValue("color", -1);
-                }
-            }
+        // --- Composition 1: desain muka kartu (tekstur muka depan).
+        CustomPropertiesList panel = comp1.createDataEntryClonedFrom(bgSrc);
+        panel.setCustomizationName("Panel Muka Kartu");
+        panel.putPropertyStringValue("customImage", "internalres:white");
+        panel.putPropertyVec2fValue("position", new Vec2f(0.5f, 0.5f));
+        panel.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
+        panel.putPropertyVec2fValue("scale", new Vec2f(1.0f, 1.0f));
+        panel.putPropertyBoolValue("scaleIsUniform", false);
+        panel.putPropertyBoolValue("keepAspectRatio", false);
+        panel.putPropertyBoolValue("blurEnabled", false);
+        float[] panelColor = {0.63f, 0.60f, 0.23f, 1.0f};
+        panel.putPropertyArray4fValue("Color", panelColor);
+        panel.putPropertyArray4fValue("ColorTo", panelColor);
+        panel.putPropertyFloatValue("opacityStrength", 1.0f);
+
+        CustomPropertiesList coverGlow = comp1.createDataEntryClonedFrom(coverSrc);
+        coverGlow.setCustomizationName("Glow Sampul");
+        coverGlow.putPropertyVec2fValue("position", new Vec2f(0.5f, 0.36f));
+        coverGlow.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
+        coverGlow.putPropertyVec2fValue("scale", new Vec2f(0.62f, 0.53f));
+        coverGlow.putPropertyBoolValue("scaleIsUniform", false);
+        coverGlow.putPropertyBoolValue("keepAspectRatio", false);
+        coverGlow.putPropertyBoolValue("blurEnabled", true);
+        coverGlow.putPropertyIntValue("blurRadius", 18);
+        coverGlow.putPropertyFloatValue("opacityStrength", 0.75f);
+
+        CustomPropertiesList cover = comp1.createDataEntryClonedFrom(coverSrc);
+        cover.setCustomizationName("Sampul Album");
+        cover.putPropertyVec2fValue("position", new Vec2f(0.5f, 0.36f));
+        cover.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
+        cover.putPropertyVec2fValue("scale", new Vec2f(0.58f, 0.49f));
+        cover.putPropertyBoolValue("scaleIsUniform", false);
+        cover.putPropertyBoolValue("keepAspectRatio", false);
+        cover.putPropertyBoolValue("keepAspectRatioAndCropToFit", true);
+        cover.putPropertyBoolValue("blurEnabled", false);
+        float[] coverColor = {0.0f, 0.0f, 1.0f, 1.0f};
+        cover.putPropertyArray4fValue("Color", coverColor);
+        cover.putPropertyArray4fValue("ColorTo", coverColor);
+        cover.putPropertyFloatValue("opacityStrength", 1.0f);
+
+        CustomPropertiesList title = comp1.createDataEntryClonedFrom(titleSrc);
+        title.setCustomizationName("Judul Lagu");
+        title.putPropertyStringValue("text", "{Title}");
+        title.putPropertyIntValue("fontSize", 62);
+        title.putPropertyIntValue("color", -1);
+        title.putPropertyVec2fValue("position", new Vec2f(0.5f, 1.21f));
+        title.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
+        title.putPropertyVec2fValue("scale", new Vec2f(0.62f, 0.62f));
+
+        CustomPropertiesList artist = comp1.createDataEntryClonedFrom(artistSrc);
+        artist.setCustomizationName("Artis");
+        artist.putPropertyStringValue("text", "{Artist}");
+        artist.putPropertyIntValue("fontSize", 34);
+        artist.putPropertyIntValue("color", -5647617);
+        artist.putPropertyVec2fValue("position", new Vec2f(0.5f, 1.33f));
+        artist.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
+        artist.putPropertyVec2fValue("scale", new Vec2f(0.62f, 0.62f));
+
+        CustomPropertiesList time = comp1.createDataEntryClonedFrom(artistSrc);
+        time.setCustomizationName("Waktu Lagu");
+        time.putPropertyStringValue("text", "{TimeCurrent} / {TimeLength}");
+        time.putPropertyIntValue("fontSize", 26);
+        time.putPropertyIntValue("color", -8882056);
+        time.putPropertyVec2fValue("position", new Vec2f(0.5f, 1.47f));
+        time.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
+        time.putPropertyVec2fValue("scale", new Vec2f(0.62f, 0.62f));
+
+        bars.setCustomizationName("Spectrum Muka Kartu");
+        bars.putPropertyVec2fValue("position", new Vec2f(0.5f, 0.86f));
+        bars.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
+        bars.putPropertyVec2fValue("scale", new Vec2f(0.84f, 0.55f));
+        bars.putPropertyBoolValue("scaleIsUniform", false);
+        bars.putPropertyFloatValue("heightScale", 3.2f);
+
+        List<CustomPropertiesList> order1 = new ArrayList<>();
+        order1.add(panel); order1.add(coverGlow); order1.add(cover);
+        order1.add(title); order1.add(artist); order1.add(time); order1.add(bars);
+        for (int i = 0; i < order1.size(); i++) comp1.setEntry(i, order1.get(i));
+        while (comp1.getEntryCount() > order1.size()) {
+            comp1.removeEntry(comp1.getEntryCount() - 1);
         }
     }
 
