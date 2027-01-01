@@ -160,6 +160,13 @@ public final class TemplateCreator {
         if (comp0 == null || comp1 == null || comp0.getEntryCount() < 7
                 || comp1.getEntryCount() < 3) return;
         CustomPropertiesList audio = comp0.getData(0);
+        // Setting AudioProvider mengikuti template referensi owner
+        // (RBG/16OKT/VIP sama persis): 40 sampel bass, beat halus.
+        audio.putPropertyIntValue("sampleOutCount", 40);
+        audio.putPropertyFloatValue("lowerHz", 67.5f);
+        audio.putPropertyFloatValue("higherHz", 500.5f);
+        audio.putPropertyFloatValue("beatSmooth", 0.392f);
+        audio.putPropertyFloatValue("outputMultiplier", 1.333f);
         CustomPropertiesList bgSrc = comp0.getData(1);
         CustomPropertiesList coverSrc = comp0.getData(2);
         CustomPropertiesList blurSrc = comp0.getData(3);
@@ -179,9 +186,9 @@ public final class TemplateCreator {
         bgSolid.putPropertyBoolValue("scaleIsUniform", false);
         bgSolid.putPropertyBoolValue("keepAspectRatio", false);
         bgSolid.putPropertyBoolValue("blurEnabled", false);
-        float[] bgSolidColor = {0.60f, 0.72f, 0.30f, 1.0f};
+        float[] bgSolidColor = {0.62f, 0.52f, 0.32f, 1.0f};
         bgSolid.putPropertyArray4fValue("Color", bgSolidColor);
-        float[] bgSolidColorTo = {0.60f, 0.72f, 0.30f, 1.0f};
+        float[] bgSolidColorTo = {0.62f, 0.52f, 0.32f, 1.0f};
         bgSolid.putPropertyArray4fValue("ColorTo", bgSolidColorTo);
         bgSolid.putPropertyFloatValue("opacityStrength", 1.0f);
 
@@ -193,18 +200,18 @@ public final class TemplateCreator {
         bg.putPropertyBoolValue("scaleIsUniform", false);
         bg.putPropertyBoolValue("keepAspectRatioAndCropToFit", true);
         bg.putPropertyBoolValue("blurEnabled", true);
-        bg.putPropertyIntValue("blurRadius", 22);
+        bg.putPropertyIntValue("blurRadius", 12);
         float[] bgColor = {0.0f, 0.0f, 1.0f, 0.55f};
         bg.putPropertyArray4fValue("Color", bgColor);
         bg.putPropertyArray4fValue("ColorTo", bgColor);
-        bg.putPropertyFloatValue("opacityStrength", 0.50f);
+        bg.putPropertyFloatValue("opacityStrength", 0.85f);
 
         // Partikel naik pelan, kecepatan overall ikut beat.
-        particles.putPropertyIntValue("CountLimit", 260);
-        particles.putPropertyFloatValue("Speed", 26.0f);
+        particles.putPropertyIntValue("CountLimit", 220);
+        particles.putPropertyFloatValue("Speed", 15.0f);
         particles.putPropertyFloatValue("speedRandom", 18.0f);
         particles.putPropertyVec2fValue("gravity", new Vec2f(0.0f, 34.0f));
-        particles.putPropertyFloatValue("particleScale", 1.5f);
+        particles.putPropertyFloatValue("particleScale", 1.6f);
 
         // Elemen Card3D fullscreen; kartunya sendiri digambar shader.
         CustomPropertiesList card = comp0.createDataEntryClonedFrom(blurSrc);
@@ -218,42 +225,75 @@ public final class TemplateCreator {
         card.putPropertyVec2fValue("scale", new Vec2f(1.0f, 1.0f));
         card.putPropertyBoolValue("scaleIsUniform", false);
         card.putPropertyFloatValue("rotation", 0.0f);
-        // Ukuran kartu: lebar 74% layar, tinggi 74% layar (aspek muka sama
-        // dengan kanvas 9:16 jadi tekstur tidak melar), tebal jelas.
-        putMvar(card, "cardW", 0.05f, 1.0f, MeasureDefs.Constant, 0.415f, 0.415f);
-        putMvar(card, "cardH", 0.05f, 1.0f, MeasureDefs.Constant, 0.735f, 0.735f);
-        putMvar(card, "cardT", 0.005f, 0.4f, MeasureDefs.Constant, 0.062f, 0.062f);
-        putMvar(card, "corner", 0.0f, 0.2f, MeasureDefs.Constant, 0.055f, 0.055f);
-        // Gerak beat: goyang Y tiap beat + shake organik, bounce, pulse.
+        // Ukuran kartu mengikuti pola referensi owner: kartu player
+        // LANDSCAPE di tengah kanvas (pos 0.5/0.5), margin lega di semua
+        // sisi, bukan slab vertikal memenuhi layar.
+        putMvar(card, "cardW", 0.05f, 1.0f, MeasureDefs.Constant, 0.480f, 0.480f);
+        putMvar(card, "cardH", 0.05f, 1.0f, MeasureDefs.Constant, 0.255f, 0.255f);
+        putMvar(card, "cardT", 0.005f, 0.4f, MeasureDefs.Constant, 0.034f, 0.034f);
+        putMvar(card, "corner", 0.0f, 0.2f, MeasureDefs.Constant, 0.028f, 0.028f);
+        // Gerak beat KECIL seperti settingan referensi (Beat 0.055-0.25,
+        // ConstantShakeRotLess amount 0.032-0.25): kartu goyang/bounce/
+        // pulse halus ikut beat, tidak ayun besar. Versi kemarin Beat
+        // 1.10/0.55/0.30 jauh di atas referensi, itu yang bikin berantakan.
         putMvar(card, "rotY", -1.6f, 1.6f,
-                MeasureDefs.Constant, -0.48f, -0.48f,
-                MeasureDefs.beat, 1.10f, 1.10f,
-                MeasureDefs.beatCamShakeRotLess, 0.85f, 0.65f);
+                MeasureDefs.Constant, -0.16f, -0.16f,
+                MeasureDefs.beat, 0.20f, 0.20f,
+                MeasureDefs.constantCamShakeRotLess, 0.10f, 0.5f);
         putMvar(card, "rotX", -1.2f, 1.2f,
-                MeasureDefs.Constant, 0.13f, 0.13f,
-                MeasureDefs.beat, -0.38f, -0.38f,
-                MeasureDefs.beatCamShakeRotLess, 0.55f, 0.85f);
+                MeasureDefs.Constant, 0.05f, 0.05f,
+                MeasureDefs.beat, -0.07f, -0.07f,
+                MeasureDefs.constantCamShakeRotLess, 0.06f, 0.5f);
         putMvar(card, "rotZ", -1.2f, 1.2f,
-                MeasureDefs.Constant, -0.035f, -0.035f,
-                MeasureDefs.beatCamShakeRotLess, 0.65f, 0.5f);
+                MeasureDefs.Constant, -0.01f, -0.01f,
+                MeasureDefs.constantCamShakeRotLess, 0.05f, 0.5f);
         putMvar(card, "posX", -1.0f, 1.0f,
                 MeasureDefs.Constant, 0.0f, 0.0f,
-                MeasureDefs.beatCamShakeLess, 0.55f, 0.7f);
+                MeasureDefs.constantCamShakeLess, 0.05f, 0.6f);
         putMvar(card, "posY", -1.0f, 1.0f,
-                MeasureDefs.Constant, 0.0f, 0.0f,
-                MeasureDefs.beat, 0.30f, 0.30f);
+                MeasureDefs.Constant, 0.02f, 0.02f,
+                MeasureDefs.beat, 0.045f, 0.045f);
         putMvar(card, "zoom", 0.3f, 2.5f,
-                MeasureDefs.Constant, 1.55f, 1.55f,
-                MeasureDefs.beat, 0.55f, 0.55f);
-        putMvar(card, "sideR", 0.0f, 1.0f, MeasureDefs.Constant, 0.04f, 0.04f);
-        putMvar(card, "sideG", 0.0f, 1.0f, MeasureDefs.Constant, 0.38f, 0.38f);
-        putMvar(card, "sideB", 0.0f, 1.0f, MeasureDefs.Constant, 0.62f, 0.62f);
+                MeasureDefs.Constant, 2.25f, 2.25f,
+                MeasureDefs.beat, 0.06f, 0.06f);
+        putMvar(card, "sideR", 0.0f, 1.0f, MeasureDefs.Constant, 0.03f, 0.03f);
+        putMvar(card, "sideG", 0.0f, 1.0f, MeasureDefs.Constant, 0.10f, 0.10f);
+        putMvar(card, "sideB", 0.0f, 1.0f, MeasureDefs.Constant, 0.22f, 0.22f);
+        putMvar(card, "faceCrop", 0.1f, 1.0f, MeasureDefs.Constant, 0.45f, 0.45f);
         putMvar(card, "rim", 0.0f, 2.0f,
-                MeasureDefs.Constant, 0.30f, 0.30f,
-                MeasureDefs.beat, 0.65f, 0.65f);
+                MeasureDefs.Constant, 0.14f, 0.14f,
+                MeasureDefs.beat, 0.16f, 0.16f);
+
+        CustomPropertiesList vignette = comp0.createDataEntryClonedFrom(bgSrc);
+        vignette.setCustomizationName("Vignette");
+        vignette.putPropertyStringValue("customImage", "internalres:vignette80");
+        vignette.putPropertyVec2fValue("position", new Vec2f(0.5f, 0.5f));
+        vignette.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
+        vignette.putPropertyVec2fValue("scale", new Vec2f(1.0f, 1.0f));
+        vignette.putPropertyBoolValue("scaleIsUniform", false);
+        vignette.putPropertyBoolValue("keepAspectRatio", false);
+        vignette.putPropertyBoolValue("blurEnabled", false);
+        vignette.putPropertyFloatValue("opacityStrength", 0.85f);
+
+        // Glow lembut di belakang kartu seperti layer BlurEffect Add di
+        // referensi, biar background tidak kosong polos.
+        CustomPropertiesList glow = comp0.createDataEntryClonedFrom(bgSrc);
+        glow.setCustomizationName("Glow Belakang Kartu");
+        glow.putPropertyStringValue("customImage", "internalres:particle_circle_blur4");
+        glow.putPropertyVec2fValue("position", new Vec2f(0.5f, 0.5f));
+        glow.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
+        glow.putPropertyVec2fValue("scale", new Vec2f(1.10f, 0.60f));
+        glow.putPropertyBoolValue("scaleIsUniform", false);
+        glow.putPropertyBoolValue("keepAspectRatio", false);
+        glow.putPropertyBoolValue("blurEnabled", false);
+        glow.putPropertyStringValue("blendMode", "Add");
+        float[] glowColor = {0.58f, 0.80f, 0.32f, 1.0f};
+        glow.putPropertyArray4fValue("Color", glowColor);
+        glow.putPropertyArray4fValue("ColorTo", glowColor);
+        glow.putPropertyFloatValue("opacityStrength", 0.22f);
 
         List<CustomPropertiesList> order0 = new ArrayList<>();
-        order0.add(audio); order0.add(bgSolid); order0.add(bg); order0.add(particles);
+        order0.add(audio); order0.add(bgSolid); order0.add(bg); order0.add(vignette); order0.add(glow); order0.add(particles);
         order0.add(card); order0.add(logo);
         for (int i = 0; i < order0.size(); i++) comp0.setEntry(i, order0.get(i));
         while (comp0.getEntryCount() > order0.size()) {
@@ -270,30 +310,30 @@ public final class TemplateCreator {
         panel.putPropertyBoolValue("scaleIsUniform", false);
         panel.putPropertyBoolValue("keepAspectRatio", false);
         panel.putPropertyBoolValue("blurEnabled", false);
-        float[] panelColor = {0.63f, 0.60f, 0.23f, 1.0f};
+        float[] panelColor = {0.62f, 0.42f, 0.09f, 1.0f};
         panel.putPropertyArray4fValue("Color", panelColor);
         panel.putPropertyArray4fValue("ColorTo", panelColor);
         panel.putPropertyFloatValue("opacityStrength", 1.0f);
 
         CustomPropertiesList coverGlow = comp1.createDataEntryClonedFrom(coverSrc);
         coverGlow.setCustomizationName("Glow Sampul");
-        coverGlow.putPropertyVec2fValue("position", new Vec2f(0.5f, 0.36f));
+        coverGlow.putPropertyVec2fValue("position", new Vec2f(0.20f, 0.5f));
         coverGlow.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
-        coverGlow.putPropertyVec2fValue("scale", new Vec2f(0.62f, 0.53f));
+        coverGlow.putPropertyVec2fValue("scale", new Vec2f(0.23f, 1.05f));
         coverGlow.putPropertyBoolValue("scaleIsUniform", false);
         coverGlow.putPropertyBoolValue("keepAspectRatio", false);
         coverGlow.putPropertyBoolValue("blurEnabled", true);
         coverGlow.putPropertyIntValue("blurRadius", 18);
-        coverGlow.putPropertyFloatValue("opacityStrength", 0.75f);
+        coverGlow.putPropertyFloatValue("opacityStrength", 0.55f);
 
         CustomPropertiesList cover = comp1.createDataEntryClonedFrom(coverSrc);
         cover.setCustomizationName("Sampul Album");
-        cover.putPropertyVec2fValue("position", new Vec2f(0.5f, 0.36f));
+        cover.putPropertyVec2fValue("position", new Vec2f(0.20f, 0.5f));
         cover.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
-        cover.putPropertyVec2fValue("scale", new Vec2f(0.58f, 0.49f));
+        cover.putPropertyVec2fValue("scale", new Vec2f(0.34f, 0.26f));
         cover.putPropertyBoolValue("scaleIsUniform", false);
-        cover.putPropertyBoolValue("keepAspectRatio", false);
-        cover.putPropertyBoolValue("keepAspectRatioAndCropToFit", true);
+        cover.putPropertyBoolValue("keepAspectRatio", true);
+        cover.putPropertyBoolValue("keepAspectRatioAndCropToFit", false);
         cover.putPropertyBoolValue("blurEnabled", false);
         float[] coverColor = {0.0f, 0.0f, 1.0f, 1.0f};
         cover.putPropertyArray4fValue("Color", coverColor);
@@ -303,39 +343,42 @@ public final class TemplateCreator {
         CustomPropertiesList title = comp1.createDataEntryClonedFrom(titleSrc);
         title.setCustomizationName("Judul Lagu");
         title.putPropertyStringValue("text", "{Title}");
-        title.putPropertyIntValue("fontSize", 62);
+        title.putPropertyIntValue("fontSize", 54);
         title.putPropertyIntValue("color", -1);
-        title.putPropertyVec2fValue("position", new Vec2f(0.5f, 1.21f));
+        title.putPropertyVec2fValue("position", new Vec2f(0.63f, 0.79f));
         title.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
-        title.putPropertyVec2fValue("scale", new Vec2f(0.62f, 0.62f));
+        title.putPropertyVec2fValue("scale", new Vec2f(0.5f, 0.5f));
 
         CustomPropertiesList artist = comp1.createDataEntryClonedFrom(artistSrc);
         artist.setCustomizationName("Artis");
         artist.putPropertyStringValue("text", "{Artist}");
-        artist.putPropertyIntValue("fontSize", 34);
+        artist.putPropertyIntValue("fontSize", 30);
         artist.putPropertyIntValue("color", -5647617);
-        artist.putPropertyVec2fValue("position", new Vec2f(0.5f, 1.33f));
+        artist.putPropertyVec2fValue("position", new Vec2f(0.63f, 1.04f));
         artist.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
-        artist.putPropertyVec2fValue("scale", new Vec2f(0.62f, 0.62f));
+        artist.putPropertyVec2fValue("scale", new Vec2f(0.5f, 0.5f));
 
         CustomPropertiesList time = comp1.createDataEntryClonedFrom(artistSrc);
         time.setCustomizationName("Waktu Lagu");
         time.putPropertyStringValue("text", "{TimeCurrent} / {TimeLength}");
-        time.putPropertyIntValue("fontSize", 26);
+        time.putPropertyIntValue("fontSize", 24);
         time.putPropertyIntValue("color", -8882056);
-        time.putPropertyVec2fValue("position", new Vec2f(0.5f, 1.47f));
+        time.putPropertyVec2fValue("position", new Vec2f(0.63f, 1.26f));
         time.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
-        time.putPropertyVec2fValue("scale", new Vec2f(0.62f, 0.62f));
+        time.putPropertyVec2fValue("scale", new Vec2f(0.5f, 0.5f));
 
         bars.setCustomizationName("Spectrum Muka Kartu");
-        bars.putPropertyVec2fValue("position", new Vec2f(0.5f, 0.86f));
+        bars.putPropertyVec2fValue("position", new Vec2f(0.63f, 0.63f));
         bars.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
-        bars.putPropertyVec2fValue("scale", new Vec2f(0.84f, 0.55f));
+        bars.putPropertyVec2fValue("scale", new Vec2f(0.55f, 0.60f));
         bars.putPropertyBoolValue("scaleIsUniform", false);
-        bars.putPropertyFloatValue("heightScale", 3.2f);
+        bars.putPropertyFloatValue("heightScale", 5.0f);
+        bars.putPropertyFloatValue("maxHeightScale", 0.85f);
+        bars.putPropertyFloatValue("softness", 0.0f);
+        bars.putPropertyStringValue("blendMode", "Add");
 
         List<CustomPropertiesList> order1 = new ArrayList<>();
-        order1.add(panel); order1.add(coverGlow); order1.add(cover);
+        order1.add(panel); order1.add(cover);
         order1.add(title); order1.add(artist); order1.add(time); order1.add(bars);
         for (int i = 0; i < order1.size(); i++) comp1.setEntry(i, order1.get(i));
         while (comp1.getEntryCount() > order1.size()) {

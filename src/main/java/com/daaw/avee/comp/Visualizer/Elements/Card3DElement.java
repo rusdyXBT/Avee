@@ -41,6 +41,9 @@ uniform float u_sideR;
 uniform float u_sideG;
 uniform float u_sideB;
 uniform float u_rim;
+// Crop vertikal tekstur muka: composition dirender seukuran kanvas
+// portrait, kartu landscape; tanpa crop muka gepeng vertikal.
+uniform float u_faceCrop;
 
 varying vec2 vTexCoord;
 
@@ -125,6 +128,7 @@ void main() {
         if (nor.z > 0.55 && pos.z > 0.0) {
             // Muka depan: tekstur komposisi lurus, tidak digelapkan.
             vec2 uv = pos.xy / (2.0 * halfExt.xy) + 0.5;
+            uv.y = 0.5 + (uv.y - 0.5) * clamp(u_faceCrop, 0.1, 1.0);
             vec4 tex = texture2D(u_texture, clamp(uv, 0.001, 0.999));
             col = tex.rgb * (0.82 + 0.30 * dif);
             col += spec * 0.22;
@@ -157,6 +161,7 @@ void main() {
                 {"cardW", 0.46f}, {"cardH", 0.62f}, {"cardT", 0.045f}, {"corner", 0.045f},
                 {"rotX", 0.10f}, {"rotY", -0.42f}, {"rotZ", 0.0f},
                 {"posX", 0.0f}, {"posY", 0.06f}, {"zoom", 1.0f},
-                {"sideR", 0.05f}, {"sideG", 0.35f}, {"sideB", 0.55f}, {"rim", 0.55f}});
+                {"sideR", 0.05f}, {"sideG", 0.35f}, {"sideB", 0.55f}, {"rim", 0.55f},
+                {"faceCrop", 0.45f}});
     }
 }
