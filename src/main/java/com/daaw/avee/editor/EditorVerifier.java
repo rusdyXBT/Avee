@@ -1941,6 +1941,40 @@ public class EditorVerifier {
             if (!localRef.equals(outImgRef)) {
                 throw new AssertionError("Exported .viz asset reference mismatch: " + outImgRef);
             }
+
+            // 4) Bikin template baru: starter scene -> library entry -> reload
+            //    -> export .viz -> import ulang; judul + rasio kanvas utuh.
+            for (int style = 0; style < TemplateCreator.STYLE_IDS.length; style++) {
+                CustomScene starter = TemplateCreator.createStarterScene(
+                        "Buatan " + TemplateCreator.STYLE_IDS[style], 720, 1280, style);
+                if (starter.getEntryCount() == 0
+                        || !"Buatan ".concat(TemplateCreator.STYLE_IDS[style]).equals(starter.getTemplateTitle())
+                        || starter.getCanvasWidth() != 720 || starter.getCanvasHeight() != 1280) {
+                    throw new AssertionError("Starter template metadata mismatch style=" + style);
+                }
+                TemplateLibraryStore.TemplateEntry created =
+                        store.createTemplate(starter.getTemplateTitle(), starter);
+                if (created.builtIn || !created.id.equals(store.getLastSelectedId())) {
+                    throw new AssertionError("Created template not selected/non-built-in style=" + style);
+                }
+                CustomScene reloadedCreated = store.loadTemplate(created.id);
+                if (!starter.getTemplateTitle().equals(reloadedCreated.getTemplateTitle())
+                        || !reloadedCreated.hasCanvasSize()
+                        || reloadedCreated.getCanvasWidth() != 720
+                        || reloadedCreated.getCanvasHeight() != 1280) {
+                    throw new AssertionError("Created template reload lost title/canvas style=" + style);
+                }
+                File createdViz = File.createTempFile("avee_created_", ".viz");
+                createdViz.deleteOnExit();
+                store.exportViz(created.id, createdViz, null, null);
+                CustomScene reimported = VizArchiveManager.loadFile(createdViz);
+                if (!starter.getTemplateTitle().equals(reimported.getTemplateTitle())
+                        || reimported.getCanvasWidth() != 720
+                        || reimported.getCanvasHeight() != 1280
+                        || reimported.getEntryCount() != starter.getEntryCount()) {
+                    throw new AssertionError("Created template .viz round-trip mismatch style=" + style);
+                }
+            }
         } finally {
             store.shutdown();
         }

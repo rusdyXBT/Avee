@@ -499,6 +499,15 @@ public class VizArchiveManager {
             out.setVersionId(fallback.getVersionId());
             out.setTypeId(fallback.getTypeId());
             out.setBasedOnTemplate(fallback.getBasedOnTemplate());
+            // Metadata Bikin Template harus ikut, kalau tidak judul/rasio
+            // kanvas hilang tiap scene dibaca ulang dari renderer (autosave,
+            // save .viz) dan template baru kehilangan rasio pilihannya.
+            if (!fallback.getTemplateTitle().isEmpty()) {
+                out.setTemplateTitle(fallback.getTemplateTitle());
+            }
+            if (fallback.hasCanvasSize()) {
+                out.setCanvasSize(fallback.getCanvasWidth(), fallback.getCanvasHeight());
+            }
         }
         return out;
     }

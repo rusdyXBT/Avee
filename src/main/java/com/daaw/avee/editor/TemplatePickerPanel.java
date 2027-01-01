@@ -25,6 +25,7 @@ import org.lwjgl.system.MemoryUtil;
 public class TemplatePickerPanel {
     public interface HostCallbacks {
         void onSelectTemplate(String id);
+        void onCreateTemplate();
         void onImportTemplate();
         void onExportTemplate(String id);
         void onDuplicateTemplate(String id);
@@ -59,6 +60,10 @@ public class TemplatePickerPanel {
             return;
         }
 
+        if (ImGui.button("New Template...")) {
+            callbacks.onCreateTemplate();
+        }
+        ImGui.sameLine();
         if (ImGui.button("Import .viz / .json...")) {
             callbacks.onImportTemplate();
         }

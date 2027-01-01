@@ -147,6 +147,46 @@ public class CustomScene implements ICustomization<CustomComposition> {
         }
     }
 
+    // Metadata template buatan pengguna (fitur Bikin Template): judul dan
+    // ukuran kanvas pilihan pembuatnya, disimpan di root scene.json supaya
+    // preview/export mengikuti rasio template itu sendiri. Template lama
+    // tanpa field ini tidak berubah perilakunya (getter mengembalikan
+    // "" / 0). Field asing ini diabaikan Avee Player asli.
+    public void setTemplateTitle(String title) {
+        try {
+            this.jsonRoot.put("aveeCraftTitle", title == null ? "" : title);
+        } catch (JSONException unused) {
+        }
+    }
+
+    public String getTemplateTitle() {
+        try {
+            return this.jsonRoot.optString("aveeCraftTitle", "");
+        } catch (Exception unused) {
+            return "";
+        }
+    }
+
+    public void setCanvasSize(int width, int height) {
+        try {
+            this.jsonRoot.put("aveeCraftCanvasWidth", width);
+            this.jsonRoot.put("aveeCraftCanvasHeight", height);
+        } catch (JSONException unused) {
+        }
+    }
+
+    public int getCanvasWidth() {
+        return this.jsonRoot != null ? this.jsonRoot.optInt("aveeCraftCanvasWidth", 0) : 0;
+    }
+
+    public int getCanvasHeight() {
+        return this.jsonRoot != null ? this.jsonRoot.optInt("aveeCraftCanvasHeight", 0) : 0;
+    }
+
+    public boolean hasCanvasSize() {
+        return getCanvasWidth() >= 128 && getCanvasHeight() >= 128;
+    }
+
     @Override // com.daaw.avee.comp.Visualizer.ICustomization
     public int getEntryCount() {
         return this.jsonArray.length();

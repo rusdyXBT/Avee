@@ -343,6 +343,29 @@ public class TemplateLibraryStore {
         return copy;
     }
 
+    /**
+     * Bikin template baru (fitur Template Creator): entry library baru dari
+     * scene starter, langsung terpilih. Template lama tidak disentuh.
+     */
+    public TemplateEntry createTemplate(String title, CustomScene scene) throws IOException {
+        if (scene == null) throw new IOException("Scene template baru kosong");
+        String rawName = (title != null && !title.trim().isEmpty())
+                ? title.trim() : "Template Baru";
+        String id = "imp_" + System.currentTimeMillis() + "_" + seqGen.incrementAndGet();
+        TemplateEntry entry = new TemplateEntry(id, rawName, false, -1, true,
+                System.currentTimeMillis(), libraryRoot);
+        entry.dir.mkdirs();
+        entry.assetsDir.mkdirs();
+        atomicWriteUtf8(entry.sceneFile, scene.serializePretty());
+        writeMetaSync(entry);
+        synchronized (this) {
+            entriesById.put(id, entry);
+            lastSelectedId = id;
+            writeIndexSync();
+        }
+        return entry;
+    }
+
     public CustomScene resetBuiltInPreset(String id) throws IOException {
         TemplateEntry entry;
         synchronized (this) {

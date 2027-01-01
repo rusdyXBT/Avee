@@ -66,19 +66,28 @@ public class AveeEditorApp extends Application implements SceneHost {
             {1280, 720},
             {1920, 1080},
             {1080, 1920},
-            {854, 480}
+            {854, 480},
+            {720, 1280},
+            {1080, 1080},
+            {1080, 1350}
     };
     private static final String[] RESOLUTION_LABELS = {
             "1280x720 (HD)",
             "1920x1080 (FHD)",
             "1080x1920 (Vertical)",
-            "854x480 (SD)"
+            "854x480 (SD)",
+            "720x1280 (9:16)",
+            "1080x1080 (1:1)",
+            "1080x1350 (4:5)"
     };
     private static final String[] RESOLUTION_LABELS_COMPACT = {
             "720p",
             "1080p",
             "1080x1920",
-            "480p"
+            "480p",
+            "720x1280",
+            "1:1",
+            "4:5"
     };
 
     public static class PreviewBottomLayout {
@@ -185,6 +194,10 @@ public class AveeEditorApp extends Application implements SceneHost {
     private final List<Object> listenerHolders = new ArrayList<>();
     private boolean aboutOpen = false;
     private boolean updateDialogOpen = false;
+    private boolean newTemplateOpen = false;
+    private final ImString newTemplateName = new ImString(96);
+    private final ImInt newTemplateCanvas = new ImInt(0);
+    private final ImInt newTemplateStyle = new ImInt(0);
     private final UpdateManager updateManager = new UpdateManager();
     private final ImBoolean autoCheckChk = new ImBoolean(true);
     private final ImBoolean autoDownloadChk = new ImBoolean(false);
@@ -790,6 +803,7 @@ public class AveeEditorApp extends Application implements SceneHost {
         renderBottomPlaybackBar(vpX, vpY + totalH - bottomBarH, totalW, bottomBarH);
 
         renderTemplatePickerModal();
+        renderNewTemplateDialog();
         renderAboutDialog();
         renderUpdateDialog();
         inspector.getColorPicker().renderOverlay(() -> {
@@ -1271,6 +1285,11 @@ public class AveeEditorApp extends Application implements SceneHost {
             }
 
             @Override
+            public void onCreateTemplate() {
+                openNewTemplateDialog();
+            }
+
+            @Override
             public void onImportTemplate() {
                 File f = openDialog("Import Avee Template (.viz / .json)",
                         new String[]{"*.viz", "*.vip", "*.json", "*.txt"}, "Avee Templates (*.viz, *.vip, *.json)");
@@ -1340,6 +1359,9 @@ public class AveeEditorApp extends Application implements SceneHost {
     private void renderMainMenuBar() {
         if (ImGui.beginMainMenuBar()) {
             if (ImGui.beginMenu("File")) {
+                if (ImGui.menuItem("New Template...")) {
+                    openNewTemplateDialog();
+                }
                 if (ImGui.menuItem("Templates Gallery...")) {
                     templatePicker.open();
                 }
@@ -2022,6 +2044,7 @@ public class AveeEditorApp extends Application implements SceneHost {
                 selectedElemIdx = (currentScene.getEntryCount() > 0 && currentScene.getEntry(0).getEntryCount() > 0) ? 0 : -1;
                 rendererCore.setThemeElements(currentScene);
                 currentScene = VizArchiveManager.readLiveScene(currentScene, rendererCore, null);
+                applyCanvasSizeFromScene();
                 warmedPreviewIds.remove(id);
                 previewRefreshPending = true;
                 previewDirtyAtNs = System.nanoTime();
@@ -2474,6 +2497,91 @@ public class AveeEditorApp extends Application implements SceneHost {
         }
     }
 
+    private void openNewTemplateDialog() {
+        newTemplateName.set("Template Baru");
+        newTemplateCanvas.set(0);
+        newTemplateStyle.set(0);
+        newTemplateOpen = true;
+    }
+
+    /** Bikin template baru masuk library, langsung dibuka buat diedit. */
+    private void createNewTemplate() {
+        try {
+            int[] size = TemplateCreator.CANVAS_SIZES[
+                    Math.max(0, Math.min(TemplateCreator.CANVAS_SIZES.length - 1, newTemplateCanvas.get()))];
+            int style = Math.max(0, Math.min(TemplateCreator.STYLE_IDS.length - 1, newTemplateStyle.get()));
+            CustomScene scene = TemplateCreator.createStarterScene(
+                    newTemplateName.get(), size[0], size[1], style);
+            if (templateLibrary != null) {
+                templateLibrary.flushPendingSavesSync(1000L);
+                TemplateLibraryStore.TemplateEntry entry =
+                        templateLibrary.createTemplate(scene.getTemplateTitle(), scene);
+                loadTemplateFromLibrary(entry.id);
+                statusMessage = "Template baru: " + TemplateCreator.describe(scene, style)
+                        + " — edit elemennya, lalu Export .viz";
+            } else {
+                currentScene = scene;
+                rendererCore.setThemeElements(currentScene);
+                currentScene = VizArchiveManager.readLiveScene(currentScene, rendererCore, null);
+                applyCanvasSizeFromScene();
+                statusMessage = "Template baru: " + TemplateCreator.describe(scene, style);
+            }
+            activePage = AppPage.VISUALIZER;
+        } catch (Exception ex) {
+            statusMessage = "Bikin template gagal: " + ex.getMessage();
+            ex.printStackTrace();
+        }
+    }
+
+    /** Preview mengikuti rasio kanvas template buatan pengguna, bila ada. */
+    private void applyCanvasSizeFromScene() {
+        if (currentScene == null || !currentScene.hasCanvasSize()) return;
+        previewW = currentScene.getCanvasWidth();
+        previewH = currentScene.getCanvasHeight();
+        for (int i = 0; i < RESOLUTIONS.length; i++) {
+            if (RESOLUTIONS[i][0] == previewW && RESOLUTIONS[i][1] == previewH) {
+                resCombo.set(i);
+                break;
+            }
+        }
+    }
+
+    private void renderNewTemplateDialog() {
+        if (newTemplateOpen) {
+            ImGui.openPopup("New Template##Modal");
+            newTemplateOpen = false;
+        }
+        ImGuiViewport vp = ImGui.getMainViewport();
+        ImGui.setNextWindowPos(vp.getCenterX(), vp.getCenterY(), imgui.flag.ImGuiCond.Appearing, 0.5f, 0.5f);
+        ImGui.setNextWindowSize(460f, 0f, imgui.flag.ImGuiCond.Always);
+        if (ImGui.beginPopupModal("New Template##Modal", imgui.flag.ImGuiWindowFlags.NoResize)) {
+            ImGui.textWrapped("Bikin template sendiri: kasih nama, pilih rasio, pilih gaya starter. "
+                    + "Sesudah jadi, susun/edit elemennya di Scene Hierarchy + Property Inspector, "
+                    + "lalu simpan/export jadi .viz buat dipakai ulang.");
+            ImGui.spacing();
+            ImGui.text("Nama template");
+            ImGui.setNextItemWidth(-1f);
+            ImGui.inputText("##newTemplateName", newTemplateName);
+            ImGui.text("Rasio kanvas");
+            ImGui.setNextItemWidth(-1f);
+            ImGui.combo("##newTemplateCanvas", newTemplateCanvas, TemplateCreator.CANVAS_LABELS);
+            ImGui.text("Gaya starter");
+            ImGui.setNextItemWidth(-1f);
+            ImGui.combo("##newTemplateStyle", newTemplateStyle, TemplateCreator.STYLE_LABELS);
+            ImGui.spacing();
+            ImGui.separator();
+            if (ImGui.button("Bikin Template", 170f, 0f)) {
+                createNewTemplate();
+                ImGui.closeCurrentPopup();
+            }
+            ImGui.sameLine();
+            if (ImGui.button("Batal", 100f, 0f)) {
+                ImGui.closeCurrentPopup();
+            }
+            ImGui.endPopup();
+        }
+    }
+
     private void renderAboutDialog() {
         if (aboutOpen) {
             ImGui.openPopup("About AveeCraft##Modal");
@@ -2832,6 +2940,8 @@ public class AveeEditorApp extends Application implements SceneHost {
             System.out.println("  AveeCraft --server [options]          Start Headless HTTP Render Server");
             System.out.println("  AveeCraft --mcp [options]             Start MCP stdio server");
             System.out.println("  AveeCraft --export <cfg.properties>   Run single headless video export job");
+            System.out.println("  AveeCraft --create-template <out.viz> [title] [WxH] [kartu|waveform|kartu-spectrum]");
+            System.out.println("                                        Bikin template .viz baru (nama, rasio, gaya starter)");
             System.out.println("Run `AveeCraft --server --help` for render server options.");
             return;
         }
@@ -2842,6 +2952,10 @@ public class AveeEditorApp extends Application implements SceneHost {
         }
         if (args != null && args.length >= 2 && "--export".equals(args[0])) {
             ExportWorker.main(new String[]{args[1]});
+            return;
+        }
+        if (args != null && args.length >= 1 && "--create-template".equals(args[0])) {
+            TemplateCreator.main(java.util.Arrays.copyOfRange(args, 1, args.length));
             return;
         }
         tlog.d("Starting AveeCraft...");
