@@ -2,7 +2,11 @@ package com.daaw.avee.editor;
 
 import com.daaw.avee.comp.Visualizer.CustomComposition;
 import com.daaw.avee.comp.Visualizer.CustomPropertiesList;
+import com.daaw.avee.Common.Vec2f;
 import com.daaw.avee.comp.Visualizer.CustomScene;
+import com.daaw.avee.comp.Visualizer.Elements.Base.MVariableFloat;
+import java.util.ArrayList;
+import java.util.List;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -36,13 +40,14 @@ public final class TemplateCreator {
     };
 
     /** Gaya starter: id CLI, label GUI, preset dasar elemennya. */
-    public static final String[] STYLE_IDS = {"kartu", "waveform", "kartu-spectrum"};
+    public static final String[] STYLE_IDS = {"kartu", "waveform", "kartu-spectrum", "kartu-3d"};
     public static final String[] STYLE_LABELS = {
             "Kartu + Partikel + Teks",
             "Waveform + Judul/Artis",
             "Kartu + Spectrum Melingkar",
+            "Kartu 3D Kalem Melayang",
     };
-    private static final int[] STYLE_BASE_PRESET = {2, 8, 5};
+    private static final int[] STYLE_BASE_PRESET = {2, 8, 5, 2};
 
     private TemplateCreator() {
     }
@@ -120,7 +125,143 @@ public final class TemplateCreator {
                 }
             }
         }
+        if (idx == 3) applyKartu3d(scene);
         return scene;
+    }
+
+    // --- Gaya kartu-3d: kartu slab miring berlapis (bayangan + sisi tebal +
+    // glow lantai) melayang lambat kontinu (ConstantShake kecil, bukan
+    // beat/jedag-jedug), background + partikel diam, spectrum + judul/artis
+    // tetap jalan. Dirakit dari elemen preset kartu yang sama.
+    private static void setMeasure(CustomPropertiesList el, String key,
+                                   String what, float a, float b) {
+        CustomPropertiesList child = el.getChild(key);
+        child.putEmptyChild("measureWhat", what, "misc", new String[]{what});
+        child.putPropertyFloatAsRange("A", a, "misc", 0.0f, 2.0f);
+        child.putPropertyFloatAsRange("B", b, "misc", 0.0f, 2.0f);
+    }
+
+    private static CustomPropertiesList cardClone(CustomComposition comp,
+            CustomPropertiesList src, String name, float px, float py,
+            float sx, float sy, float[] color, float rot, float opacity,
+            boolean blur, String customImage, boolean desaturate, boolean floaty) {
+        CustomPropertiesList e = comp.createDataEntryClonedFrom(src);
+        e.setCustomizationName(name);
+        e.putPropertyVec2fValue("position", new Vec2f(px, py));
+        e.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
+        e.putPropertyVec2fValue("scale", new Vec2f(sx, sy));
+        e.putPropertyBoolValue("scaleIsUniform", sx == sy);
+        e.putPropertyFloatValue("rotation", rot);
+        e.putPropertyArray4fValue("Color", color);
+        e.putPropertyArray4fValue("ColorTo", color);
+        e.putPropertyFloatValue("opacityStrength", opacity);
+        e.putPropertyBoolValue("keepAspectRatio", false);
+        e.putPropertyBoolValue("blurEnabled", blur);
+        e.putPropertyIntValue("blurRadius", 14);
+        if (customImage != null) e.putPropertyStringValue("customImage", customImage);
+        if (desaturate) {
+            e.putPropertyMVariableFloatValue("saturation",
+                    MVariableFloat.CreateConstantFloat(0.0f));
+        }
+        if (floaty) {
+            // Melayang kecil kontinu: posisi +-1% layar, rotasi halus,
+            // kecepatan rendah; tidak mengikuti beat sama sekali.
+            setMeasure(e, "MeasurePos", "ConstantShake", 0.35f, 0.25f);
+            setMeasure(e, "measureRot", "ConstantShakeRotLess", 0.05f, 0.20f);
+        }
+        return e;
+    }
+
+    private static void applyKartu3d(CustomScene scene) {
+        if (scene.getEntryCount() < 2) return;
+        CustomComposition comp0 = scene.getEntry(0);
+        CustomComposition comp1 = scene.getEntry(1);
+        if (comp0 == null || comp0.getEntryCount() < 7) return;
+        CustomPropertiesList audio = comp0.getData(0);
+        CustomPropertiesList bgSrc = comp0.getData(1);
+        CustomPropertiesList cardSrc = comp0.getData(2);
+        CustomPropertiesList blur = comp0.getData(3);
+        CustomPropertiesList particles = comp0.getData(5);
+        CustomPropertiesList logo = comp0.getData(6);
+
+        CustomPropertiesList bg = comp0.createDataEntryClonedFrom(bgSrc);
+        bg.setCustomizationName("Background Diam");
+        bg.putPropertyStringValue("customImage", "internalres:white");
+        float[] bgColor = {0.58f, 0.65f, 0.16f, 1.0f};
+        bg.putPropertyArray4fValue("Color", bgColor);
+        bg.putPropertyArray4fValue("ColorTo", bgColor);
+        bg.putPropertyVec2fValue("scale", new Vec2f(1.0f, 1.0f));
+        bg.putPropertyBoolValue("scaleIsUniform", false);
+        bg.putPropertyBoolValue("keepAspectRatio", false);
+
+        CustomPropertiesList bgAlbum = comp0.createDataEntryClonedFrom(bgSrc);
+        bgAlbum.setCustomizationName("Background Album Blur Diam");
+        bgAlbum.putPropertyVec2fValue("scale", new Vec2f(1.0f, 1.0f));
+        bgAlbum.putPropertyBoolValue("scaleIsUniform", false);
+        bgAlbum.putPropertyBoolValue("keepAspectRatioAndCropToFit", true);
+        bgAlbum.putPropertyFloatValue("opacityStrength", 0.22f);
+        bgAlbum.putPropertyBoolValue("blurEnabled", true);
+        bgAlbum.putPropertyIntValue("blurRadius", 20);
+        float[] bgAlbumColor = {0.58f, 0.5f, 0.45f, 0.6f};
+        bgAlbum.putPropertyArray4fValue("Color", bgAlbumColor);
+        bgAlbum.putPropertyArray4fValue("ColorTo", bgAlbumColor);
+
+        CustomPropertiesList glow = cardClone(comp0, cardSrc, "Glow Lantai",
+                0.5f, 0.61f, 0.95f, 0.22f,
+                new float[]{0.52f, 0.9f, 0.55f, 0.45f}, 0.0f, 0.5f, true,
+                "internalres:particle_circle_blur4", false, false);
+        CustomPropertiesList shadow = cardClone(comp0, cardSrc, "Bayangan Kartu",
+                0.522f, 0.465f, 0.92f, 0.28f,
+                new float[]{0.58f, 0.6f, 0.04f, 0.7f}, -3.0f, 1.0f, true,
+                null, true, true);
+        CustomPropertiesList edge = cardClone(comp0, cardSrc, "Sisi Kartu 3D",
+                0.513f, 0.447f, 0.92f, 0.28f,
+                new float[]{0.58f, 0.55f, 0.14f, 1.0f}, -3.0f, 1.0f, false,
+                null, true, true);
+        CustomPropertiesList card = cardClone(comp0, cardSrc, "Kartu 3D Kalem",
+                0.5f, 0.435f, 0.92f, 0.28f,
+                new float[]{0.0f, 0.0f, 1.0f, 1.0f}, -3.0f, 1.0f, false,
+                null, false, true);
+
+        blur.putPropertyBoolValue("showUnblurredContentUnder", true);
+        blur.putPropertyFloatValue("blurRadius", 1.2f);
+        blur.putPropertyIntValue("color", -16711681);
+
+        // Partikel diam seperti bintang: kecepatan + gravitasi nol.
+        particles.putPropertyFloatValue("Speed", 0.0f);
+        particles.putPropertyFloatValue("speedRandom", 0.0f);
+        particles.putPropertyVec2fValue("gravity", new Vec2f(0.0f, 0.0f));
+        particles.putPropertyFloatValue("lifetime", 10.0f);
+        particles.putPropertyFloatValue("spawnTime", 0.05f);
+        particles.putPropertyIntValue("CountLimit", 120);
+        particles.putEmptyChild("SpawnArea", "Rectangle", "0_general",
+                new String[]{"HorizontalLine", "Rectangle"});
+        particles.putPropertyFloatValue("particleScale", 1.2f);
+        particles.putPropertyVec2fValue("position", new Vec2f(0.5f, 0.3f));
+
+        List<CustomPropertiesList> order = new ArrayList<>();
+        order.add(audio); order.add(bg); order.add(bgAlbum); order.add(glow);
+        order.add(shadow); order.add(edge); order.add(card); order.add(blur);
+        order.add(particles); order.add(logo);
+        for (int i = 0; i < order.size(); i++) comp0.setEntry(i, order.get(i));
+        while (comp0.getEntryCount() > order.size()) {
+            comp0.removeEntry(comp0.getEntryCount() - 1);
+        }
+
+        if (comp1 != null) {
+            for (int i = 0; i < comp1.getEntryCount(); i++) {
+                CustomPropertiesList el = comp1.getData(i);
+                if (el == null) continue;
+                if ("Bars".equals(el.getTypeName(""))) {
+                    el.putPropertyVec2fValue("position", new Vec2f(0.5f, 0.69f));
+                    el.putPropertyVec2fValue("alignmentPosition", new Vec2f(0.5f, 0.5f));
+                    el.putPropertyVec2fValue("scale", new Vec2f(0.92f, 0.7f));
+                    el.putPropertyFloatValue("heightScale", 1.8f);
+                } else if ("Text".equals(el.getTypeName(""))) {
+                    el.putPropertyIntValue("color", -1);
+                }
+            }
+        }
     }
 
     /** Ringkasan satu baris buat log/status: judul, kanvas, gaya, elemen. */
